@@ -46,6 +46,12 @@ overrides:
   devalue@<5.9.2: 5.9.4
   svelte: 5.55.9
   mermaid: 11.17.0
+  # Nextra pulls in @theguild/remark-mermaid, which requires mermaid ^11.0.0.
+  # The global floor above keeps that on 11.x, but it would also drag
+  # subgraph-composer - which declares mermaid 12.3.0 and renders ER diagrams
+  # with it - back to 11.x. The scoped override lets each keep what it asks
+  # for.
+  "subgraph-composer>mermaid": 12.3.0
   "@eslint/plugin-kit": 0.3.4
   esbuild: ^0.25.0
   ajv@^8.0.0: ^8.18.0

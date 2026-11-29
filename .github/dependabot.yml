@@ -17,6 +17,14 @@ updates:
       # Remove this rule once the Vite 7 migration lands.
       - dependency-name: "@vitejs/plugin-react"
         update-types: ["version-update:semver-major"]
+      # mermaid is pinned twice on purpose: 11.17.0 globally, because Nextra
+      # pulls in @theguild/remark-mermaid which requires mermaid ^11.0.0, and
+      # 12.3.0 for subgraph-composer, which declares that version and renders
+      # ER diagrams with it. A bump proposed against either resolves back to
+      # the pin, so without this rule Dependabot keeps opening dead PRs.
+      # The dashboard is a separate workspace with no mermaid pin and keeps
+      # receiving real bumps.
+      - dependency-name: "mermaid"
 
   # Standalone Frontend dashboard (not in workspace)
   - package-ecosystem: "npm"
