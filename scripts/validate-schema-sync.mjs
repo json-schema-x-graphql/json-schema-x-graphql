@@ -21,11 +21,20 @@ function readFile(p) {
   return fs.readFileSync(p, "utf8");
 }
 
-function collectJsonSchemaKeys(schema, out = new Set(), basePath = null, visited = new Set()) {
+function collectJsonSchemaKeys(
+  schema,
+  out = new Set(),
+  basePath = null,
+  visited = new Set(),
+) {
   if (!schema || typeof schema !== "object") return out;
 
   // Handle $ref to external files
-  if (schema.$ref && typeof schema.$ref === "string" && !schema.$ref.startsWith("#")) {
+  if (
+    schema.$ref &&
+    typeof schema.$ref === "string" &&
+    !schema.$ref.startsWith("#")
+  ) {
     const refPath = schema.$ref;
 
     // Avoid circular references
@@ -41,7 +50,9 @@ function collectJsonSchemaKeys(schema, out = new Set(), basePath = null, visited
           collectJsonSchemaKeys(externalSchema, out, fullPath, visited);
         }
       } catch (err) {
-        console.warn(`⚠️  Could not load external schema: ${refPath} - ${err.message}`);
+        console.warn(
+          `⚠️  Could not load external schema: ${refPath} - ${err.message}`,
+        );
       }
     }
     return out;
@@ -69,9 +80,18 @@ function collectJsonSchemaKeys(schema, out = new Set(), basePath = null, visited
     }
   }
   if (schema.items) collectJsonSchemaKeys(schema.items, out, basePath, visited);
-  if (schema.anyOf) schema.anyOf.forEach(s => collectJsonSchemaKeys(s, out, basePath, visited));
-  if (schema.oneOf) schema.oneOf.forEach(s => collectJsonSchemaKeys(s, out, basePath, visited));
-  if (schema.allOf) schema.allOf.forEach(s => collectJsonSchemaKeys(s, out, basePath, visited));
+  if (schema.anyOf)
+    schema.anyOf.forEach((s) =>
+      collectJsonSchemaKeys(s, out, basePath, visited),
+    );
+  if (schema.oneOf)
+    schema.oneOf.forEach((s) =>
+      collectJsonSchemaKeys(s, out, basePath, visited),
+    );
+  if (schema.allOf)
+    schema.allOf.forEach((s) =>
+      collectJsonSchemaKeys(s, out, basePath, visited),
+    );
   if (schema.$defs && typeof schema.$defs === "object") {
     // $defs is an object of schemas, iterate through each one
     for (const [_defName, defSchema] of Object.entries(schema.$defs)) {
@@ -92,7 +112,7 @@ function collectGraphQLFieldNames(sdl) {
     "ContractEdge",
   ]);
 
-  const getNamedTypeName = typeNode => {
+  const getNamedTypeName = (typeNode) => {
     let current = typeNode;
     while (current && current.type) current = current.type;
     return current?.name?.value || null;
@@ -105,7 +125,10 @@ function collectGraphQLFieldNames(sdl) {
     ) {
       for (const field of def.fields || []) {
         const returnTypeName = getNamedTypeName(field.type);
-        if (returnTypeName && /(?:Query|Mutation|Subscription)$/.test(returnTypeName)) {
+        if (
+          returnTypeName &&
+          /(?:Query|Mutation|Subscription)$/.test(returnTypeName)
+        ) {
           excludeTypeNames.add(returnTypeName);
         }
       }
@@ -114,7 +137,10 @@ function collectGraphQLFieldNames(sdl) {
 
   const names = new Set();
   for (const def of ast.definitions) {
-    if (def.kind === "ObjectTypeDefinition" && !excludeTypeNames.has(def.name.value)) {
+    if (
+      def.kind === "ObjectTypeDefinition" &&
+      !excludeTypeNames.has(def.name.value)
+    ) {
       for (const field of def.fields || []) {
         names.add(field.name.value);
       }
@@ -130,7 +156,7 @@ function collectGraphQLFieldNames(sdl) {
     "startCursor",
     "endCursor",
   ]);
-  excludeFieldNames.forEach(n => names.delete(n));
+  excludeFieldNames.forEach((n) => names.delete(n));
   return names;
 }
 
@@ -157,7 +183,11 @@ function getJsonSchemaAtPath(schema, jsonPointer) {
       const p = ref.replace(/^#\//, "").split("/");
       let n = schema;
       for (const seg of p) {
-        if (n && typeof n === "object" && Object.prototype.hasOwnProperty.call(n, seg)) {
+        if (
+          n &&
+          typeof n === "object" &&
+          Object.prototype.hasOwnProperty.call(n, seg)
+        ) {
           n = n[seg];
         } else {
           return null;
@@ -210,7 +240,10 @@ function getJsonSchemaAtPath(schema, jsonPointer) {
       }
     }
     // Look for a top-level $defs entry matching the segment
-    if (schema.$defs && Object.prototype.hasOwnProperty.call(schema.$defs, seg)) {
+    if (
+      schema.$defs &&
+      Object.prototype.hasOwnProperty.call(schema.$defs, seg)
+    ) {
       node = schema.$defs[seg];
       continue;
     }
@@ -230,7 +263,7 @@ function collectGraphQLTypeFieldsMap(sdl) {
   for (const def of ast.definitions) {
     if (def.kind === "ObjectTypeDefinition") {
       const name = def.name.value;
-      const fields = new Set((def.fields || []).map(f => f.name.value));
+      const fields = new Set((def.fields || []).map((f) => f.name.value));
       map.set(name, fields);
     }
   }
@@ -300,11 +333,17 @@ function validateJsonSchemaNaming(schema, path = "", violations = []) {
 
   // Check anyOf, oneOf, allOf
   if (schema.anyOf)
-    schema.anyOf.forEach((s, i) => validateJsonSchemaNaming(s, `${path}.anyOf[${i}]`, violations));
+    schema.anyOf.forEach((s, i) =>
+      validateJsonSchemaNaming(s, `${path}.anyOf[${i}]`, violations),
+    );
   if (schema.oneOf)
-    schema.oneOf.forEach((s, i) => validateJsonSchemaNaming(s, `${path}.oneOf[${i}]`, violations));
+    schema.oneOf.forEach((s, i) =>
+      validateJsonSchemaNaming(s, `${path}.oneOf[${i}]`, violations),
+    );
   if (schema.allOf)
-    schema.allOf.forEach((s, i) => validateJsonSchemaNaming(s, `${path}.allOf[${i}]`, violations));
+    schema.allOf.forEach((s, i) =>
+      validateJsonSchemaNaming(s, `${path}.allOf[${i}]`, violations),
+    );
 
   return violations;
 }
@@ -386,26 +425,31 @@ export function compareSchemas(sdl, jsonSchema, options = {}) {
   }
 
   const gqlFields = collectGraphQLFieldNames(sdl);
-  const jsonKeys = allJsonKeys || collectJsonSchemaKeys(jsonSchema, new Set(), jsonSchemaPath);
+  const jsonKeys =
+    allJsonKeys || collectJsonSchemaKeys(jsonSchema, new Set(), jsonSchemaPath);
 
   // Create a map of snake_case versions of both sets for lenient comparison
-  const gqlFieldsSnake = new Set(Array.from(gqlFields).map(f => camelToSnake(f)));
-  const jsonKeysSnake = new Set(Array.from(jsonKeys).map(k => camelToSnake(k)));
+  const gqlFieldsSnake = new Set(
+    Array.from(gqlFields).map((f) => camelToSnake(f)),
+  );
+  const jsonKeysSnake = new Set(
+    Array.from(jsonKeys).map((k) => camelToSnake(k)),
+  );
 
   // Find fields that don't match even after case conversion
-  const missingInJson = Array.from(gqlFields).filter(f => {
+  const missingInJson = Array.from(gqlFields).filter((f) => {
     const snake = camelToSnake(f);
     return !jsonKeys.has(f) && !jsonKeysSnake.has(snake);
   });
 
-  const missingInGraphQL = Array.from(jsonKeys).filter(k => {
+  const missingInGraphQL = Array.from(jsonKeys).filter((k) => {
     const snake = camelToSnake(k);
     return !gqlFields.has(k) && !gqlFieldsSnake.has(snake);
   });
 
   // Critical checks (project-specific)
   const critical = ["piid", "vendor_info", "place_of_performance"];
-  const missingCritical = critical.filter(c => {
+  const missingCritical = critical.filter((c) => {
     const snake = camelToSnake(c);
     return !jsonKeys.has(c) && !jsonKeysSnake.has(snake);
   });
@@ -414,7 +458,10 @@ export function compareSchemas(sdl, jsonSchema, options = {}) {
   let exitCode = 0;
 
   // Naming violations should always fail
-  if (namingViolations.jsonSchema.length > 0 || namingViolations.graphql.length > 0) {
+  if (
+    namingViolations.jsonSchema.length > 0 ||
+    namingViolations.graphql.length > 0
+  ) {
     exitCode = 1;
   }
 
@@ -441,10 +488,14 @@ export function compareSchemas(sdl, jsonSchema, options = {}) {
         try {
           cfg = JSON.parse(fs.readFileSync(configPath, "utf8"));
         } catch (e) {
-          throw new Error(`Failed to parse strict config: ${configPath} ${e.message}`);
+          throw new Error(
+            `Failed to parse strict config: ${configPath} ${e.message}`,
+          );
         }
       } else {
-        throw new Error(`Strict mode enabled but config not found: ${configPath}`);
+        throw new Error(
+          `Strict mode enabled but config not found: ${configPath}`,
+        );
       }
     }
 
@@ -453,7 +504,11 @@ export function compareSchemas(sdl, jsonSchema, options = {}) {
     // property names present in the canonical JSON Schema. This keeps the
     // strict config readable (camelCase) while matching JSON Schema keys.
     let fieldNameMap = null;
-    const mappingPath = path.join(repoRoot, "generated-schemas", "field-name-mapping.json");
+    const mappingPath = path.join(
+      repoRoot,
+      "generated-schemas",
+      "field-name-mapping.json",
+    );
     if (fs.existsSync(mappingPath)) {
       try {
         fieldNameMap = JSON.parse(fs.readFileSync(mappingPath, "utf8"));
@@ -470,11 +525,15 @@ export function compareSchemas(sdl, jsonSchema, options = {}) {
     function mapJsonPointer(ptr) {
       if (!ptr || ptr === "/") return ptr;
       const parts = ptr.split("/").filter(Boolean);
-      const mapped = parts.map(p => {
+      const mapped = parts.map((p) => {
         // If mapping exists for the exact token, use it
-        if (fieldNameMap && Object.prototype.hasOwnProperty.call(fieldNameMap, p)) {
+        if (
+          fieldNameMap &&
+          Object.prototype.hasOwnProperty.call(fieldNameMap, p)
+        ) {
           const entry = fieldNameMap[p];
-          if (entry && typeof entry === "object" && entry.snake) return entry.snake;
+          if (entry && typeof entry === "object" && entry.snake)
+            return entry.snake;
         }
         // If token already looks snake_case, return as-is
         if (p.includes("_")) return p;
@@ -491,7 +550,9 @@ export function compareSchemas(sdl, jsonSchema, options = {}) {
       const mapped = (typeCfg && typeCfg.fields) || {};
       for (const [fieldName, jsonPointer] of Object.entries(mapped)) {
         if (!fieldsInSDL.has(fieldName)) {
-          strictIssues.push(`[${typeName}] GraphQL field missing: ${fieldName}`);
+          strictIssues.push(
+            `[${typeName}] GraphQL field missing: ${fieldName}`,
+          );
         }
         // Map the configured jsonPointer (often camelCase) into the canonical
         // JSON Schema path (snake_case) using the generated mapping where available.
@@ -501,7 +562,7 @@ export function compareSchemas(sdl, jsonSchema, options = {}) {
           getJsonSchemaAtPath(jsonSchema, jsonPointer);
         if (!target) {
           strictIssues.push(
-            `[${typeName}] JSON Schema path missing: ${fieldName} -> ${jsonPointer} (tried ${mappedPointer})`
+            `[${typeName}] JSON Schema path missing: ${fieldName} -> ${jsonPointer} (tried ${mappedPointer})`,
           );
         }
       }
@@ -523,12 +584,23 @@ export function compareSchemas(sdl, jsonSchema, options = {}) {
 
 function main() {
   const repoRoot = getRepoRoot(import.meta.url);
-  const graphqlSDLPath = path.join(repoRoot, "generated-schemas", "example.supergraph.graphql");
-  const jsonSchemaPath = path.join(repoRoot, "src", "data", "example.schema.json");
+  const graphqlSDLPath = path.join(
+    repoRoot,
+    "generated-schemas",
+    "example.supergraph.graphql",
+  );
+  const jsonSchemaPath = path.join(
+    repoRoot,
+    "src",
+    "data",
+    "example.schema.json",
+  );
   const schemaDir = path.join(repoRoot, "src", "data");
 
   if (!fs.existsSync(graphqlSDLPath)) {
-    console.error("❌ GraphQL supergraph not found. Run: pnpm run generate:schemas");
+    console.error(
+      "❌ GraphQL supergraph not found. Run: pnpm run generate:schemas",
+    );
     return 1;
   }
 
@@ -544,7 +616,9 @@ function main() {
   // Also collect all other schemas in the directory to get a complete field set
   // This is necessary when validating against a supergraph that spans multiple subgraphs
   const allSchemaKeys = new Set();
-  const schemaFiles = fs.readdirSync(schemaDir).filter(f => f.endsWith(".schema.json"));
+  const schemaFiles = fs
+    .readdirSync(schemaDir)
+    .filter((f) => f.endsWith(".schema.json"));
 
   for (const file of schemaFiles) {
     const fullPath = path.join(schemaDir, file);
@@ -559,7 +633,7 @@ function main() {
   const strict = getArgFlag("--strict");
   const configPath = getArgValue(
     "--config",
-    path.join(repoRoot, "scripts", "schema-sync.config.json")
+    path.join(repoRoot, "scripts", "schema-sync.config.json"),
   );
 
   let result;
@@ -579,59 +653,75 @@ function main() {
 
   if (result.missingInJson.length) {
     console.log("\n❌ GraphQL fields missing in JSON Schema:");
-    result.missingInJson.sort().forEach(n => console.log("  -", n));
+    result.missingInJson.sort().forEach((n) => console.log("  -", n));
   } else {
-    console.log("\n✅ All GraphQL fields are represented in the JSON Schema (by name).");
+    console.log(
+      "\n✅ All GraphQL fields are represented in the JSON Schema (by name).",
+    );
   }
 
-  const showMissingInGraphQLInfo = process.env.SCHEMA_SYNC_SHOW_MISSING_IN_GRAPHQL === "1";
+  const showMissingInGraphQLInfo =
+    process.env.SCHEMA_SYNC_SHOW_MISSING_IN_GRAPHQL === "1";
   if (showMissingInGraphQLInfo) {
     // Suppressed informational missingInGraphQL output
     console.log("\nℹ️ JSON Schema properties with no GraphQL field (by name):");
     result.missingInGraphQL
       .sort()
       .slice(0, 50)
-      .forEach(n => console.log("  -", n));
+      .forEach((n) => console.log("  -", n));
     if (result.missingInGraphQL.length > 50) {
       console.log(`  ...and ${result.missingInGraphQL.length - 50} more`);
     }
   } else {
-    console.log("\n✅ All JSON Schema properties have a GraphQL field (by name).");
+    console.log(
+      "\n✅ All JSON Schema properties have a GraphQL field (by name).",
+    );
   }
 
   if (result.missingCritical.length) {
-    console.log("\n💥 Critical JSON Schema properties missing:", result.missingCritical.join(", "));
+    console.log(
+      "\n💥 Critical JSON Schema properties missing:",
+      result.missingCritical.join(", "),
+    );
   }
 
   // Report naming convention violations
   if (result.namingViolations.jsonSchema.length > 0) {
-    console.log("\n❌ JSON Schema naming violations (camelCase found, should be snake_case):");
-    result.namingViolations.jsonSchema.forEach(violation => {
+    console.log(
+      "\n❌ JSON Schema naming violations (camelCase found, should be snake_case):",
+    );
+    result.namingViolations.jsonSchema.forEach((violation) => {
       console.log(`  - Field '${violation.field}' at path '${violation.path}'`);
       console.log(`    → Should be: '${violation.suggestion}'`);
     });
     console.log(
-      "\n  Fix: Update the JSON Schema canonical source (src/data/example.schema.json)"
+      "\n  Fix: Update the JSON Schema canonical source (src/data/example.schema.json)",
     );
-    console.log("       to use snake_case naming convention for all field names.");
+    console.log(
+      "       to use snake_case naming convention for all field names.",
+    );
   }
 
   if (result.namingViolations.graphql.length > 0) {
-    console.log("\n❌ GraphQL SDL naming violations (snake_case found, should be camelCase):");
-    result.namingViolations.graphql.forEach(violation => {
+    console.log(
+      "\n❌ GraphQL SDL naming violations (snake_case found, should be camelCase):",
+    );
+    result.namingViolations.graphql.forEach((violation) => {
       console.log(`  - Field '${violation.field}' in type '${violation.type}'`);
       console.log(`    → Should be: '${violation.suggestion}'`);
     });
-    console.log("\n  Fix: Update the GraphQL generation logic or source to use camelCase naming");
     console.log(
-      "       convention for all field names. Check scripts/generate-from-json-schema.mjs"
+      "\n  Fix: Update the GraphQL generation logic or source to use camelCase naming",
+    );
+    console.log(
+      "       convention for all field names. Check scripts/generate-from-json-schema.mjs",
     );
   }
 
   if (strict) {
     if (result.strictIssues.length) {
       console.log("\n❌ Strict sync issues:");
-      result.strictIssues.forEach(i => console.log("  -", i));
+      result.strictIssues.forEach((i) => console.log("  -", i));
     } else {
       console.log("\n✅ Strict sync check passed for configured types.");
     }
