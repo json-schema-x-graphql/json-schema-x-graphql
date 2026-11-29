@@ -78,7 +78,8 @@ overrides:
   qs@<6.16.1: ^6.16.1
   "@xmldom/xmldom": ^0.9.12
   "@xmldom/xmldom@<0.9.12": ^0.9.12
-  vite: ^6.4.3
+  vite: ^6.4.4
+  vite@<6.4.4: ^6.4.4
   diff: ^5.2.2
   lodash: ^4.17.23
   fast-json-patch@^2: 3.1.1
@@ -96,8 +97,8 @@ overrides:
   "@opentelemetry/context-zone@<2.8.0": ^2.8.0
   "@opentelemetry/resources": ^2.8.0
   "@opentelemetry/resources@<2.8.0": ^2.8.0
-  undici: ^7.29.1
-  undici@<7.29.1: ^7.29.1
+  undici: ^7.30.1
+  undici@<7.30.1: ^7.30.1
   shell-quote: ^1.11.0
   shell-quote@<1.11.0: ^1.11.0
   handlebars: ^4.7.10
@@ -107,16 +108,18 @@ overrides:
   js-yaml: ^4.3.2
   ip-address: ^10.7.5
   ip-address@<10.7.5: ^10.7.5
-  markdown-it: ^14.3.1
-  markdown-it@<14.3.1: ^14.3.1
+  markdown-it: ^14.3.3
+  markdown-it@<14.3.3: ^14.3.3
   "@fastify/busboy": ^3.2.2
   "@fastify/busboy@<3.2.2": ^3.2.2
   "next@>=15.0.0 <16.0.0": 15.5.29
   "next@>=16.0.0": 16.4.6
   sharp: ^0.35.4
   sharp@<0.35.4: ^0.35.4
-  vitest: ^4.1.11
-  "@vitest/mocker": ^4.1.11
+  vitest: ^4.1.12
+  "@vitest/mocker": ^4.1.12
+  vue: ^3.5.42
+  vue@<3.5.42: ^3.5.42
   ts-deepmerge: ^8.0.0
   ts-deepmerge@<8.0.0: ^8.0.0
   http-cache-semantics: ^4.3.0
