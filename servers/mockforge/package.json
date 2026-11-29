@@ -38,7 +38,7 @@
     "test:integration": "node --test test/integration/**/*.test.js"
   },
   "dependencies": {
-    "@faker-js/faker": "^10.5.0",
+    "@faker-js/faker": "^10.6.0",
     "@graphql-hive/gateway": "^3.0.0",
     "@graphql-mesh/cli": "^0.103.4",
     "@graphql-mesh/graphql": "^0.107.3",
@@ -55,7 +55,7 @@
     "@graphql-tools/stitch": "^11.0.0",
     "@graphql-tools/utils": "^13.2.3",
     "@graphql-tools/wrap": "^12.0.0",
-    "csv-parse": "^7.0.2",
+    "csv-parse": "^7.0.3",
     "csv-stringify": "^6.9.0",
     "graphql": "^17.1.0",
     "graphql-yoga": "^6.1.1"
