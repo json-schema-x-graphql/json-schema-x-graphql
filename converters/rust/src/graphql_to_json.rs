@@ -35,7 +35,7 @@ pub fn convert(sdl: &str, _options: &ConversionOptions) -> Result<String, Conver
         })
         .collect();
 
-    let context = ConversionContext::new(sdl, &type_registry);
+    let mut context = ConversionContext::new(sdl, &type_registry);
 
     // Determine root type: prefer the type with most fields (excluding Query/Mutation)
     let root_ref_name = {
@@ -71,6 +71,10 @@ pub fn convert(sdl: &str, _options: &ConversionOptions) -> Result<String, Conver
             }
         })
     };
+
+    // The root type is emitted as the root schema, so references to it must
+    // point at `#` instead of `#/definitions/<name>`.
+    context.root_type_name = Some(root_ref_name.clone());
 
     // Build schema with root type at top level
     let root_type_def = context.type_registry.get(root_ref_name.as_str()).cloned();
@@ -112,11 +116,28 @@ struct ConversionContext<'a> {
     #[allow(dead_code)]
     sdl: &'a str,
     type_registry: &'a IndexMap<String, TypeDef>,
+    /// Name of the type emitted as the root schema. References to it use the
+    /// `#` JSON pointer instead of `#/definitions/<name>` because the root
+    /// type is not repeated inside `definitions`.
+    root_type_name: Option<String>,
 }
 
 impl<'a> ConversionContext<'a> {
     fn new(sdl: &'a str, type_registry: &'a IndexMap<String, TypeDef>) -> Self {
-        Self { sdl, type_registry }
+        Self {
+            sdl,
+            type_registry,
+            root_type_name: None,
+        }
+    }
+
+    /// JSON pointer referencing `type_name` from within the generated schema.
+    fn type_ref(&self, type_name: &str) -> String {
+        if self.root_type_name.as_deref() == Some(type_name) {
+            "#".to_string()
+        } else {
+            format!("#/definitions/{}", type_name)
+        }
     }
 }
 
@@ -628,7 +649,7 @@ fn convert_type_to_schema(type_def: &TypeDef, context: &ConversionContext) -> Js
             schema["oneOf"] = json!(type_def
                 .union_types
                 .iter()
-                .map(|t| json!({ "$ref": format!("#/definitions/{}", t) }))
+                .map(|t| json!({ "$ref": context.type_ref(t) }))
                 .collect::<Vec<_>>());
 
             // Union specific x-graphql info
@@ -668,7 +689,9 @@ fn gql_type_to_json_schema(gql_type: &GqlType, context: &ConversionContext) -> (
                 GqlScalar::Float => json!({"type": "number"}),
                 GqlScalar::Boolean => json!({"type": "boolean"}),
                 GqlScalar::Id => json!({"type": "string", "format": "uuid"}),
-                GqlScalar::Custom(name) => json!({ "$ref": format!("#/definitions/{}", name) }),
+                GqlScalar::Custom(name) => {
+                    json!({ "$ref": context.type_ref(name) })
+                }
             },
             false,
         ),
