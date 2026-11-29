@@ -29,6 +29,7 @@ pub struct HintData {
 }
 
 /// Parse all hint extensions from the schema.
+#[must_use]
 pub fn parse_hints(schema: &JsonValue) -> HintData {
     HintData {
         scalars: scalars::parse_custom_scalars(schema),
@@ -45,6 +46,7 @@ pub fn parse_hints(schema: &JsonValue) -> HintData {
 /// 2. Apply field-level scalar replacements
 /// 3. Inject operation types
 /// 4. Inject pagination types
+#[must_use]
 pub fn apply_hints(sdl: &str, schema: &JsonValue) -> String {
     let hints = parse_hints(schema);
 

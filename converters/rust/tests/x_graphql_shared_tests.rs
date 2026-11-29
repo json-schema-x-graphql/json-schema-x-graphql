@@ -18,7 +18,7 @@ fn get_test_data_path() -> PathBuf {
 fn load_test_schema(filename: &str) -> String {
     let path = get_test_data_path().join(filename);
     fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("Failed to read test schema {}: {}", filename, e))
+        .unwrap_or_else(|e| panic!("Failed to read test schema {filename}: {e}"))
 }
 
 fn load_expected_sdl(filename: &str) -> Option<String> {
@@ -27,7 +27,7 @@ fn load_expected_sdl(filename: &str) -> Option<String> {
 }
 
 #[test]
-#[ignore] // Fixture-specific test; parity tests verify converter correctness
+#[ignore = "Fixture-specific test; parity tests verify converter correctness"]
 fn test_basic_types_conversion() {
     let schema = load_test_schema("basic-types.json");
     let converter = Converter::new();
@@ -213,41 +213,34 @@ fn test_all_schemas_are_valid() {
             schema_count += 1;
             let filename = path.file_name().unwrap().to_str().unwrap();
 
-            println!("Testing schema: {}", filename);
+            println!("Testing schema: {filename}");
 
             let content = fs::read_to_string(&path)
-                .unwrap_or_else(|e| panic!("Failed to read {}: {}", filename, e));
+                .unwrap_or_else(|e| panic!("Failed to read {filename}: {e}"));
 
             let converter = Converter::new();
             match converter.json_schema_to_graphql(&content) {
                 Ok(result) => {
                     assert!(
                         !result.is_empty(),
-                        "Schema {} should produce non-empty output",
-                        filename
+                        "Schema {filename} should produce non-empty output"
                     );
                     success_count += 1;
-                    println!("  ✓ Successfully converted {}", filename);
+                    println!("  ✓ Successfully converted {filename}");
                 }
                 Err(e) => {
-                    println!("  ✗ Failed to convert {}: {:?}", filename, e);
+                    println!("  ✗ Failed to convert {filename}: {e:?}");
                     // Some schemas might be intentionally invalid for testing error handling
                     // Only panic if it's a schema we expect to work
                     if !filename.contains("invalid") && !filename.contains("error") {
-                        panic!(
-                            "Expected {} to convert successfully but got error: {:?}",
-                            filename, e
-                        );
+                        panic!("Expected {filename} to convert successfully but got error: {e:?}");
                     }
                 }
             }
         }
     }
 
-    println!(
-        "\nTest summary: {}/{} schemas converted successfully",
-        success_count, schema_count
-    );
+    println!("\nTest summary: {success_count}/{schema_count} schemas converted successfully");
     assert!(schema_count > 0, "Should have found test schemas");
 }
 
@@ -284,7 +277,7 @@ fn test_federation_directives() {
 
     for (directive, description) in federation_checks {
         if result.contains(directive) {
-            println!("✓ Found {} directive", description);
+            println!("✓ Found {description} directive");
         }
     }
 
@@ -369,7 +362,7 @@ fn test_descriptions_conversion() {
     // When both description and x-graphql-description exist,
     // x-graphql-description should take precedence
     // This is verified by checking the output contains description markers
-    println!("Debug: Full GraphQL SDL Output:\n{}\n", result);
+    println!("Debug: Full GraphQL SDL Output:\n{result}\n");
     assert!(
         result.contains("\"\"\"") || result.contains("#"),
         "Should include descriptions in output"

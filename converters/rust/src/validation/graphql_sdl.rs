@@ -64,6 +64,7 @@ pub struct GraphQLValidationReport {
 }
 
 impl GraphQLValidationReport {
+    #[must_use]
     pub fn new(sdl_path: Option<String>) -> Self {
         Self {
             sdl_path,
@@ -79,10 +80,12 @@ impl GraphQLValidationReport {
         }
     }
 
+    #[must_use]
     pub fn is_valid(&self) -> bool {
         self.overall_valid
     }
 
+    #[must_use]
     pub fn error_count(&self) -> usize {
         self.apollo_parser_errors
             .iter()
@@ -105,6 +108,7 @@ impl GraphQLValidationReport {
                 .count()
     }
 
+    #[must_use]
     pub fn warning_count(&self) -> usize {
         self.apollo_parser_errors
             .iter()
@@ -132,6 +136,7 @@ impl GraphQLValidationReport {
 pub struct ApolloParserValidator;
 
 impl ApolloParserValidator {
+    #[must_use]
     pub fn new() -> Self {
         Self
     }
@@ -155,6 +160,7 @@ impl Default for ApolloParserValidator {
 pub struct ApolloCompilerValidator;
 
 impl ApolloCompilerValidator {
+    #[must_use]
     pub fn new() -> Self {
         Self
     }
@@ -179,6 +185,7 @@ impl Default for ApolloCompilerValidator {
 pub struct SpecValidator;
 
 impl SpecValidator {
+    #[must_use]
     pub fn new() -> Self {
         Self
     }
@@ -202,6 +209,7 @@ impl Default for SpecValidator {
 pub struct FederationCompositionValidator;
 
 impl FederationCompositionValidator {
+    #[must_use]
     pub fn new() -> Self {
         Self
     }
@@ -230,6 +238,7 @@ pub struct ComprehensiveGraphQLValidator {
 }
 
 impl ComprehensiveGraphQLValidator {
+    #[must_use]
     pub fn new() -> Self {
         Self {
             parser: ApolloParserValidator::new(),

@@ -3,16 +3,16 @@ use json_schema_x_graphql::error::ConversionError;
 #[test]
 fn test_conversion_error_display() {
     let err = ConversionError::InvalidJsonSchema("EOF".to_string());
-    assert_eq!(format!("{}", err), "Invalid JSON Schema: EOF");
+    assert_eq!(format!("{err}"), "Invalid JSON Schema: EOF");
 
     let err = ConversionError::InvalidGraphQLSdl("syntax error".to_string());
-    assert_eq!(format!("{}", err), "Invalid GraphQL SDL: syntax error");
+    assert_eq!(format!("{err}"), "Invalid GraphQL SDL: syntax error");
 
     let err = ConversionError::InvalidField("missing type".to_string());
-    assert_eq!(format!("{}", err), "Invalid field definition: missing type");
+    assert_eq!(format!("{err}"), "Invalid field definition: missing type");
 
     let err = ConversionError::UnsupportedFeature("feature X".to_string());
-    assert_eq!(format!("{}", err), "Unsupported feature: feature X");
+    assert_eq!(format!("{err}"), "Unsupported feature: feature X");
 }
 
 #[test]

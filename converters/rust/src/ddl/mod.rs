@@ -48,6 +48,7 @@ pub struct RelationalSchema {
 /// Objects become tables. Arrays of objects become child tables (1:N).
 /// Arrays of scalars become tables with `value` and `ordinal` columns.
 /// Nested objects become 1:1 child tables with FK.
+#[must_use]
 pub fn schema_to_relational(schema: &Value, root_def: &str) -> RelationalSchema {
     let mut result = RelationalSchema::default();
 
@@ -154,7 +155,7 @@ fn walk_node(
                     result,
                 ) {
                     // Add FK column to child table
-                    let fk_col = format!("{}_id", table_name);
+                    let fk_col = format!("{table_name}_id");
                     result.relations.push(RelationDef {
                         parent_table: table_name.to_string(),
                         child_table: child_table.clone(),
@@ -185,7 +186,7 @@ fn walk_node(
                     let mut child_path = path.to_vec();
                     child_path.push(prop_name.clone());
                     let child_table_name = child_path.join("_");
-                    let fk_col = format!("{}_id", table_name);
+                    let fk_col = format!("{table_name}_id");
 
                     if is_scalar_or_enum(items) {
                         // Array of scalars
@@ -387,6 +388,7 @@ fn infer_primary_key(columns: &[ColumnDef]) -> Option<String> {
 }
 
 /// Generate Spark/Delta DDL for a relational schema.
+#[must_use]
 pub fn generate_ddl(schema: &RelationalSchema, using_delta: bool) -> String {
     let mut out = String::new();
 

@@ -46,10 +46,12 @@ pub struct DiffResult {
 }
 
 impl DiffResult {
+    #[must_use]
     pub fn is_compatible(&self) -> bool {
         self.breaking_changes == 0
     }
 
+    #[must_use]
     pub fn total(&self) -> usize {
         self.diffs.len()
     }
@@ -58,6 +60,7 @@ impl DiffResult {
 /// Compare two JSON Schemas and return differences.
 ///
 /// Uses $defs/definitions as the comparison basis.
+#[must_use]
 pub fn diff_schemas(old: &Value, new: &Value) -> DiffResult {
     let mut diffs = Vec::new();
     let old_defs = extract_defs_map(old);
@@ -71,8 +74,8 @@ pub fn diff_schemas(old: &Value, new: &Value) -> DiffResult {
         diffs.push(Diff {
             category: DiffCategory::Type,
             severity: DiffSeverity::Added,
-            path: format!("$.$defs.{}", added),
-            message: format!("Type '{}' was added", added),
+            path: format!("$.$defs.{added}"),
+            message: format!("Type '{added}' was added"),
         });
     }
 
@@ -81,8 +84,8 @@ pub fn diff_schemas(old: &Value, new: &Value) -> DiffResult {
         diffs.push(Diff {
             category: DiffCategory::Type,
             severity: DiffSeverity::Removed,
-            path: format!("$.$defs.{}", removed),
-            message: format!("Type '{}' was removed", removed),
+            path: format!("$.$defs.{removed}"),
+            message: format!("Type '{removed}' was removed"),
         });
     }
 
@@ -146,11 +149,8 @@ fn diff_type_definition(name: &str, old: &Value, new: &Value, diffs: &mut Vec<Di
         diffs.push(Diff {
             category: DiffCategory::FieldType,
             severity: DiffSeverity::Modified,
-            path: format!("$.$defs.{}.type", name),
-            message: format!(
-                "Type '{}' changed kind: '{}' → '{}'",
-                name, old_kind, new_kind
-            ),
+            path: format!("$.$defs.{name}.type"),
+            message: format!("Type '{name}' changed kind: '{old_kind}' → '{new_kind}'"),
         });
     }
 
@@ -170,8 +170,8 @@ fn diff_type_definition(name: &str, old: &Value, new: &Value, diffs: &mut Vec<Di
         diffs.push(Diff {
             category: DiffCategory::Field,
             severity: DiffSeverity::Added,
-            path: format!("$.$defs.{}.properties.{}", name, added),
-            message: format!("Type '{}': field '{}' was added", name, added),
+            path: format!("$.$defs.{name}.properties.{added}"),
+            message: format!("Type '{name}': field '{added}' was added"),
         });
     }
 
@@ -179,8 +179,8 @@ fn diff_type_definition(name: &str, old: &Value, new: &Value, diffs: &mut Vec<Di
         diffs.push(Diff {
             category: DiffCategory::Field,
             severity: DiffSeverity::Removed,
-            path: format!("$.$defs.{}.properties.{}", name, removed),
-            message: format!("Type '{}': field '{}' was removed", name, removed),
+            path: format!("$.$defs.{name}.properties.{removed}"),
+            message: format!("Type '{name}': field '{removed}' was removed"),
         });
     }
 
@@ -210,8 +210,8 @@ fn diff_type_definition(name: &str, old: &Value, new: &Value, diffs: &mut Vec<Di
             diffs.push(Diff {
                 category: DiffCategory::FieldRequired,
                 severity: DiffSeverity::Modified,
-                path: format!("$.$defs.{}.required", name),
-                message: format!("Type '{}': field '{}' is now optional", name, optional),
+                path: format!("$.$defs.{name}.required"),
+                message: format!("Type '{name}': field '{optional}' is now optional"),
             });
         }
     }
@@ -221,11 +221,8 @@ fn diff_type_definition(name: &str, old: &Value, new: &Value, diffs: &mut Vec<Di
         diffs.push(Diff {
             category: DiffCategory::FieldRequired,
             severity: DiffSeverity::Removed,
-            path: format!("$.$defs.{}.required", name),
-            message: format!(
-                "Type '{}': field '{}' is now required (breaking change)",
-                name, required
-            ),
+            path: format!("$.$defs.{name}.required"),
+            message: format!("Type '{name}': field '{required}' is now required (breaking change)"),
         });
     }
 
@@ -239,16 +236,14 @@ fn diff_type_definition(name: &str, old: &Value, new: &Value, diffs: &mut Vec<Di
         diffs.push(Diff {
             category: DiffCategory::Federation,
             severity: DiffSeverity::Removed,
-            path: format!("$.$defs.{}.x-graphql-federation-keys", name),
-            message: format!(
-                "Type '{}': federation key was removed (breaking change)",
-                name
-            ),
+            path: format!("$.$defs.{name}.x-graphql-federation-keys"),
+            message: format!("Type '{name}': federation key was removed (breaking change)"),
         });
     }
 }
 
 /// Generate a human-readable summary of a diff.
+#[must_use]
 pub fn format_diff_summary(result: &DiffResult) -> String {
     let mut lines: Vec<String> = vec![];
     lines.push(format!("Schema diff: {} total changes", result.total()));

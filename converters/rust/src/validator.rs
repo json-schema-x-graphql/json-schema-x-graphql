@@ -5,7 +5,8 @@ use regex::Regex;
 use serde_json::Value as JsonValue;
 use std::sync::OnceLock;
 
-fn is_valid_graphql_name(name: &str) -> bool {
+/// Whether `name` is a legal GraphQL Name (`[_A-Za-z][_0-9A-Za-z]*`).
+pub(crate) fn is_valid_graphql_name(name: &str) -> bool {
     let mut chars = name.chars();
     if let Some(first) = chars.next() {
         if first == '_' || first.is_ascii_alphabetic() {
@@ -32,10 +33,17 @@ fn is_valid_graphql_type(type_str: &str) -> bool {
     is_valid_graphql_name(s)
 }
 
-/// Regex for valid URLs
+/// Regex for valid URLs.
+///
+/// The pattern requires a host: `http://` and `http:///path` are rejected.
+/// A hand-written pattern is used instead of `url::Url::parse` because the
+/// `url` crate is an optional dependency that is only available with the
+/// `cli` feature, and validation must behave identically in every build.
 fn url_regex() -> &'static Regex {
     static REGEX: OnceLock<Regex> = OnceLock::new();
-    REGEX.get_or_init(|| Regex::new(r"^https?://[^\s/$.?#].[^\s]*$").unwrap())
+    REGEX.get_or_init(|| {
+        Regex::new(r"^https?://[a-zA-Z0-9.-]+(?::[0-9]+)?(?:[/?#][^\s]*)?$").unwrap()
+    })
 }
 
 /// Validate a GraphQL name
@@ -78,8 +86,7 @@ pub fn validate_graphql_type(type_str: &str) -> Result<()> {
 
     if !is_valid_graphql_type(type_str) {
         return Err(ConversionError::InvalidType(format!(
-            "invalid GraphQL type format: {}",
-            type_str
+            "invalid GraphQL type format: {type_str}"
         )));
     }
 
@@ -99,8 +106,7 @@ pub fn validate_federation_fields(fields: &str) -> Result<()> {
         c.is_alphanumeric() || c == '_' || c == ' ' || c == '"' || c == ',' || c == '{' || c == '}'
     }) {
         return Err(ConversionError::FederationError(format!(
-            "invalid characters in fields selection: {}",
-            fields
+            "invalid characters in fields selection: {fields}"
         )));
     }
 
@@ -111,8 +117,7 @@ pub fn validate_federation_fields(fields: &str) -> Result<()> {
 pub fn validate_url(url: &str) -> Result<()> {
     if !url_regex().is_match(url) {
         return Err(ConversionError::ValidationError(format!(
-            "invalid URL format: {}",
-            url
+            "invalid URL format: {url}"
         )));
     }
     Ok(())
@@ -140,8 +145,7 @@ pub fn validate_json_schema(schema: &JsonValue) -> Result<()> {
         if let Some(version_str) = schema_version.as_str() {
             if !version_str.contains("json-schema.org") {
                 errors.push(ConversionError::validation(format!(
-                    "invalid $schema URL: {}",
-                    version_str
+                    "invalid $schema URL: {version_str}"
                 )));
             }
         }
@@ -461,7 +465,7 @@ pub fn validate_graphql_sdl(sdl: &str) -> Result<()> {
             && !trimmed.starts_with("scalar ")
         {
             // Check if it looks like it should be a field (has alphanumeric chars)
-            if trimmed.chars().any(|c| c.is_alphanumeric()) {
+            if trimmed.chars().any(char::is_alphanumeric) {
                 let msg = if trimmed.contains('(') && trimmed.contains(')') {
                     "Invalid field/argument definition - check syntax"
                 } else {
@@ -528,9 +532,23 @@ mod tests {
     fn test_validate_url() {
         assert!(validate_url("https://example.com").is_ok());
         assert!(validate_url("http://localhost:8080/path").is_ok());
+        assert!(validate_url("https://example.com/path?q=1").is_ok());
 
         assert!(validate_url("not-a-url").is_err());
         assert!(validate_url("ftp://example.com").is_err());
+    }
+
+    #[test]
+    fn test_validate_url_requires_a_host() {
+        // A scheme without a host is not a URL.
+        assert!(validate_url("http://").is_err());
+        assert!(validate_url("https://").is_err());
+        assert!(validate_url("http:///path").is_err());
+        assert!(validate_url("https:///path?query=1").is_err());
+
+        // Whitespace and empty parts are rejected as well.
+        assert!(validate_url("http:// example.com").is_err());
+        assert!(validate_url("http://example.com/ path").is_err());
     }
 
     #[test]
@@ -577,12 +595,12 @@ mod tests {
 
     #[test]
     fn test_validate_graphql_sdl() {
-        let valid_sdl = r#"
+        let valid_sdl = r"
             type User {
                 id: ID!
                 name: String
             }
-        "#;
+        ";
 
         assert!(validate_graphql_sdl(valid_sdl).is_ok());
 

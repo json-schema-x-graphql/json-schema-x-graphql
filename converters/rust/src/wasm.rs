@@ -1,8 +1,7 @@
 //! WASM bindings for JSON Schema x GraphQL converter
 
 use crate::api_types::{
-    ConversionResult, ConvertInput, Diagnostic, DiagnosticSeverity, FederationVersion,
-    NamingConvention,
+    ConversionResult, ConvertInput, ConverterOptions, Diagnostic, DiagnosticSeverity,
 };
 use crate::types::{
     IdInferenceStrategy as InternalIdInferenceStrategy,
@@ -32,6 +31,7 @@ pub struct WasmConversionOptions {
 #[wasm_bindgen]
 impl WasmConversionOptions {
     #[wasm_bindgen(constructor)]
+    #[must_use]
     pub fn new() -> Self {
         Self {
             validate: true,
@@ -43,6 +43,7 @@ impl WasmConversionOptions {
     }
 
     #[wasm_bindgen(getter)]
+    #[must_use]
     pub fn validate(&self) -> bool {
         self.validate
     }
@@ -53,6 +54,7 @@ impl WasmConversionOptions {
     }
 
     #[wasm_bindgen(getter)]
+    #[must_use]
     pub fn include_descriptions(&self) -> bool {
         self.include_descriptions
     }
@@ -63,6 +65,7 @@ impl WasmConversionOptions {
     }
 
     #[wasm_bindgen(getter)]
+    #[must_use]
     pub fn preserve_field_order(&self) -> bool {
         self.preserve_field_order
     }
@@ -73,6 +76,7 @@ impl WasmConversionOptions {
     }
 
     #[wasm_bindgen(getter)]
+    #[must_use]
     pub fn federation_version(&self) -> u8 {
         self.federation_version
     }
@@ -83,6 +87,7 @@ impl WasmConversionOptions {
     }
 
     #[wasm_bindgen(getter)]
+    #[must_use]
     pub fn infer_ids(&self) -> bool {
         self.infer_ids
     }
@@ -128,6 +133,7 @@ pub struct WasmConverter {
 impl WasmConverter {
     /// Create a new converter with default options
     #[wasm_bindgen(constructor)]
+    #[must_use]
     pub fn new() -> Self {
         Self {
             converter: Converter::new(),
@@ -136,6 +142,7 @@ impl WasmConverter {
 
     /// Create a new converter with custom options
     #[wasm_bindgen(js_name = withOptions)]
+    #[must_use]
     pub fn with_options(options: &WasmConversionOptions) -> Self {
         Self {
             converter: Converter::with_options(options.to_internal()),
@@ -165,8 +172,7 @@ impl WasmConverter {
             "graphql-to-json" | "graphqlToJson" => ConversionDirection::GraphQLToJsonSchema,
             _ => {
                 return Err(JsValue::from_str(&format!(
-                    "Invalid direction: {}. Use 'json-to-graphql' or 'graphql-to-json'",
-                    direction
+                    "Invalid direction: {direction}. Use 'json-to-graphql' or 'graphql-to-json'"
                 )));
             }
         };
@@ -242,82 +248,51 @@ pub fn validate_graphql_name(name: &str) -> Result<bool, JsValue> {
 
 /// Get library version
 #[wasm_bindgen(js_name = getVersion)]
+#[must_use]
 pub fn get_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
 /// Standardized API conversion function
 #[wasm_bindgen(js_name = convert)]
-#[allow(clippy::field_reassign_with_default)]
 pub fn convert_api(input: JsValue) -> Result<JsValue, JsValue> {
     let input: ConvertInput = serde_wasm_bindgen::from_value(input)?;
 
-    let options = input.options.unwrap_or_default();
-
-    let mut internal_options = ConversionOptions::default();
-
-    internal_options.validate = options.validate;
-    internal_options.include_descriptions = options.include_descriptions;
-    internal_options.preserve_field_order = options.preserve_field_order;
-    internal_options.federation_version = match options.federation_version {
-        FederationVersion::None => 0,
-        FederationVersion::V1 => 1,
-        FederationVersion::V2 => 2,
-        FederationVersion::Auto => 2,
-    };
-    internal_options.include_federation_directives = options.include_federation_directives;
-    internal_options.infer_ids = options.infer_ids;
-    internal_options.id_strategy = match options.id_strategy {
-        crate::api_types::IdInferenceStrategy::None => InternalIdInferenceStrategy::None,
-        crate::api_types::IdInferenceStrategy::CommonPatterns => {
-            InternalIdInferenceStrategy::CommonPatterns
-        }
-        crate::api_types::IdInferenceStrategy::AllStrings => {
-            InternalIdInferenceStrategy::AllStrings
-        }
-    };
-    internal_options.naming_convention = match options.naming_convention {
-        NamingConvention::Preserve => InternalNamingConvention::Preserve,
-        NamingConvention::GraphqlIdiomatic => InternalNamingConvention::GraphqlIdiomatic,
-    };
-    internal_options.output_format = match options.output_format {
-        crate::api_types::OutputFormat::Sdl => InternalOutputFormat::Sdl,
-        crate::api_types::OutputFormat::SdlWithFederationMetadata => {
-            InternalOutputFormat::SdlWithFederationMetadata
-        }
-        crate::api_types::OutputFormat::AstJson => InternalOutputFormat::AstJson,
-    };
-    internal_options.fail_on_warning = options.fail_on_warning;
-    internal_options.exclude_types = options.exclude_types;
-    internal_options.exclude_patterns = options.exclude_patterns;
-
-    let converter = Converter::with_options(internal_options);
-
-    let result =
-        match converter.convert(&input.json_schema, ConversionDirection::JsonSchemaToGraphQL) {
-            Ok(sdl) => ConversionResult {
-                output: Some(sdl),
-                diagnostics: vec![],
-                success: true,
-                error_count: 0,
-                warning_count: 0,
-            },
-            Err(e) => ConversionResult {
-                output: None,
-                diagnostics: vec![Diagnostic {
-                    severity: DiagnosticSeverity::Error,
-                    kind: None,
-                    message: e.to_string(),
-                    path: None,
-                    code: None,
-                }],
-                success: false,
-                error_count: 1,
-                warning_count: 0,
-            },
-        };
+    let result = convert_json_schema(&input.json_schema, input.options.unwrap_or_default());
 
     Ok(serde_wasm_bindgen::to_value(&result)?)
+}
+
+/// Converts a JSON Schema with the given API options and reports the result.
+///
+/// The API options are mapped onto the internal options by the shared
+/// `From<ConverterOptions> for ConversionOptions` implementation, which is
+/// the same mapping the GraphQL server uses.
+fn convert_json_schema(json_schema: &str, options: ConverterOptions) -> ConversionResult {
+    let converter = Converter::with_options(ConversionOptions::from(options));
+
+    match converter.convert(json_schema, ConversionDirection::JsonSchemaToGraphQL) {
+        Ok(sdl) => ConversionResult {
+            output: Some(sdl),
+            diagnostics: vec![],
+            success: true,
+            error_count: 0,
+            warning_count: 0,
+        },
+        Err(e) => ConversionResult {
+            output: None,
+            diagnostics: vec![Diagnostic {
+                severity: DiagnosticSeverity::Error,
+                kind: None,
+                message: e.to_string(),
+                path: None,
+                code: None,
+            }],
+            success: false,
+            error_count: 1,
+            warning_count: 0,
+        },
+    }
 }
 
 #[cfg(test)]
@@ -363,5 +338,50 @@ mod tests {
         assert!(converter.convert(input, "json-to-graphql").is_ok());
         assert!(converter.convert(input, "jsonToGraphQL").is_ok());
         assert!(converter.convert(input, "invalid").is_err());
+    }
+
+    #[test]
+    fn test_convert_api_applies_shared_option_mapping() {
+        let json_schema = r#"{
+            "type": "object",
+            "x-graphql-type-name": "User",
+            "description": "A user of the system",
+            "properties": {
+                "id": { "type": "string" }
+            }
+        }"#;
+
+        // The default options keep the description.
+        let with_defaults = convert_json_schema(json_schema, ConverterOptions::default());
+        assert!(with_defaults.success);
+        let sdl = with_defaults
+            .output
+            .expect("conversion should produce output");
+        assert!(sdl.contains("A user of the system"));
+
+        // `include_descriptions: false` has to reach the converter, which
+        // proves the entry point goes through the shared option mapping.
+        let without_descriptions = convert_json_schema(
+            json_schema,
+            ConverterOptions {
+                include_descriptions: false,
+                ..ConverterOptions::default()
+            },
+        );
+        assert!(without_descriptions.success);
+        let sdl = without_descriptions
+            .output
+            .expect("conversion should produce output");
+        assert!(!sdl.contains("A user of the system"));
+    }
+
+    #[test]
+    fn test_convert_api_reports_failures() {
+        let result = convert_json_schema("not valid json{", ConverterOptions::default());
+
+        assert!(!result.success);
+        assert_eq!(result.error_count, 1);
+        assert!(result.output.is_none());
+        assert_eq!(result.diagnostics.len(), 1);
     }
 }

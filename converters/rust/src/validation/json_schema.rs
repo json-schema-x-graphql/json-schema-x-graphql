@@ -50,10 +50,12 @@ pub struct ValidationResult {
 }
 
 impl ValidationResult {
+    #[must_use]
     pub fn is_fully_valid(&self) -> bool {
         self.valid && self.errors.is_empty()
     }
 
+    #[must_use]
     pub fn has_warnings(&self) -> bool {
         !self.warnings.is_empty()
     }
@@ -65,6 +67,7 @@ pub struct ComprehensiveValidator {
 }
 
 impl ComprehensiveValidator {
+    #[must_use]
     pub fn new(strict: bool) -> Self {
         Self { _strict: strict }
     }
@@ -241,7 +244,7 @@ impl ComprehensiveValidator {
                     let valid_kinds = ["OBJECT", "INTERFACE", "UNION", "INPUT_OBJECT", "ENUM"];
                     if !valid_kinds.contains(&kind_str) {
                         errors.push(ValidationIssue {
-                            path: format!("{}.x-graphql-type-kind", path),
+                            path: format!("{path}.x-graphql-type-kind"),
                             message: format!(
                                 "Invalid type kind '{}'. Must be one of: {}",
                                 kind_str,
@@ -259,10 +262,9 @@ impl ComprehensiveValidator {
                 if let Some(type_str) = field_type.as_str() {
                     if !self.is_valid_graphql_type(type_str) {
                         warnings.push(ValidationIssue {
-                            path: format!("{}.x-graphql-field-type", path),
+                            path: format!("{path}.x-graphql-field-type"),
                             message: format!(
-                                "Potentially invalid GraphQL type format: '{}'",
-                                type_str
+                                "Potentially invalid GraphQL type format: '{type_str}'"
                             ),
                             severity: ValidationSeverity::Warning,
                             validator: "x-graphql".to_string(),
@@ -278,7 +280,7 @@ impl ComprehensiveValidator {
                         if let Some(key_str) = key.as_str() {
                             if key_str.trim().is_empty() {
                                 errors.push(ValidationIssue {
-                                    path: format!("{}.x-graphql-federation-keys[{}]", path, i),
+                                    path: format!("{path}.x-graphql-federation-keys[{i}]"),
                                     message: "Federation key cannot be empty".to_string(),
                                     severity: ValidationSeverity::Error,
                                     validator: "x-graphql".to_string(),
@@ -292,15 +294,15 @@ impl ComprehensiveValidator {
             // Recursively validate nested objects
             for (key, val) in obj.iter() {
                 let new_path = if path == "$" {
-                    format!("$.{}", key)
+                    format!("$.{key}")
                 } else {
-                    format!("{}.{}", path, key)
+                    format!("{path}.{key}")
                 };
                 self.validate_x_graphql_in_value(val, &new_path, errors, warnings);
             }
         } else if let Value::Array(arr) = value {
             for (i, val) in arr.iter().enumerate() {
-                let new_path = format!("{}[{}]", path, i);
+                let new_path = format!("{path}[{i}]");
                 self.validate_x_graphql_in_value(val, &new_path, errors, warnings);
             }
         }
@@ -354,10 +356,9 @@ impl ComprehensiveValidator {
 
                         if likely_plural {
                             warnings.push(ValidationIssue {
-                                path: format!("{}.x-graphql-type-name", path),
+                                path: format!("{path}.x-graphql-type-name"),
                                 message: format!(
-                                    "Type name '{}' appears to be plural. GraphQL types are typically singular.",
-                                    name_str
+                                    "Type name '{name_str}' appears to be plural. GraphQL types are typically singular."
                                 ),
                                 severity: ValidationSeverity::Warning,
                                 validator: "naming".to_string(),
@@ -366,12 +367,11 @@ impl ComprehensiveValidator {
                     }
 
                     // Check naming convention (PascalCase for types)
-                    if !name_str.chars().next().is_some_and(|c| c.is_uppercase()) {
+                    if !name_str.chars().next().is_some_and(char::is_uppercase) {
                         warnings.push(ValidationIssue {
-                            path: format!("{}.x-graphql-type-name", path),
+                            path: format!("{path}.x-graphql-type-name"),
                             message: format!(
-                                "Type name '{}' should start with uppercase letter (PascalCase convention)",
-                                name_str
+                                "Type name '{name_str}' should start with uppercase letter (PascalCase convention)"
                             ),
                             severity: ValidationSeverity::Warning,
                             validator: "naming".to_string(),
@@ -385,10 +385,9 @@ impl ComprehensiveValidator {
                 if let Some(name_str) = field_name.as_str() {
                     if name_str.contains('_') {
                         warnings.push(ValidationIssue {
-                            path: format!("{}.x-graphql-field-name", path),
+                            path: format!("{path}.x-graphql-field-name"),
                             message: format!(
-                                "Field name '{}' uses snake_case. GraphQL fields typically use camelCase.",
-                                name_str
+                                "Field name '{name_str}' uses snake_case. GraphQL fields typically use camelCase."
                             ),
                             severity: ValidationSeverity::Warning,
                             validator: "naming".to_string(),
@@ -400,15 +399,15 @@ impl ComprehensiveValidator {
             // Recursively check nested objects
             for (key, val) in obj.iter() {
                 let new_path = if path == "$" {
-                    format!("$.{}", key)
+                    format!("$.{key}")
                 } else {
-                    format!("{}.{}", path, key)
+                    format!("{path}.{key}")
                 };
                 self.validate_naming_in_value(val, &new_path, warnings);
             }
         } else if let Value::Array(arr) = value {
             for (i, val) in arr.iter().enumerate() {
-                let new_path = format!("{}[{}]", path, i);
+                let new_path = format!("{path}[{i}]");
                 self.validate_naming_in_value(val, &new_path, warnings);
             }
         }

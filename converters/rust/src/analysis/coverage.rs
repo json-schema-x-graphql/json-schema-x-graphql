@@ -29,6 +29,7 @@ pub struct CoverageReport {
 
 impl CoverageReport {
     /// Coverage is "complete" if all source fields are mapped.
+    #[must_use]
     pub fn is_complete(&self) -> bool {
         self.total_mapped_fields == self.total_source_fields
     }
@@ -43,8 +44,49 @@ pub struct FieldMapping {
     pub target_field: String,
 }
 
+/// Compute the share of `mapped` items out of `total` as a percentage.
+///
+/// `usize` is 64 bit on most platforms while the `f64` mantissa only holds
+/// 53 bit of precision, so converting the counts with `as f64` silently
+/// rounds for schemas with more than 2^53 fields — `2^53 + 1` and `2^53`
+/// become the same `f64`, which would report a perfect 100% coverage.
+/// Counts that fit into an `u32` are converted exactly (every `u32` is
+/// representable as an `f64`), larger counts are handled with 128 bit
+/// integer arithmetic, which keeps the ratio exact.
+fn coverage_percentage(mapped: usize, total: usize) -> f64 {
+    if total == 0 {
+        return 100.0;
+    }
+
+    // Fast path: both counts fit into an `u32` and are therefore converted
+    // without any loss of precision. The result is identical to a plain
+    // `f64` division.
+    if let (Ok(mapped), Ok(total)) = (u32::try_from(mapped), u32::try_from(total)) {
+        return f64::from(mapped) / f64::from(total) * 100.0;
+    }
+
+    // Slow path: the counts do not fit into 53 bit, so the percentage is
+    // computed with 128 bit integer arithmetic. The integer part and the
+    // fraction are computed separately and the fraction is scaled to 53 bit,
+    // a size every `f64` can represent exactly.
+    let numerator = (mapped as u128) * 100;
+    let denominator = total as u128;
+    let whole = u32::try_from(numerator / denominator).unwrap_or(u32::MAX);
+    let remainder = numerator % denominator;
+
+    // `remainder` is smaller than `denominator`, which is at most
+    // `usize::MAX`, so shifting it left by 53 bit still fits into a `u128`.
+    let fraction_bits = (remainder << 53) / denominator;
+    let high = u32::try_from(fraction_bits >> 32).unwrap_or(0);
+    let low = u32::try_from(fraction_bits & 0xFFFF_FFFF).unwrap_or(0);
+    let fraction = (f64::from(high) * 4_294_967_296.0 + f64::from(low)) / 9_007_199_254_740_992.0;
+
+    f64::from(whole) + fraction
+}
+
 /// Compute coverage between a source schema and a target schema
 /// based on a set of field mappings.
+#[must_use]
 pub fn compute_coverage(
     source_schema: &Value,
     target_schema: &Value,
@@ -85,11 +127,7 @@ pub fn compute_coverage(
             }
         }
 
-        let coverage_percent = if total > 0 {
-            (mapped as f64 / total as f64) * 100.0
-        } else {
-            100.0
-        };
+        let coverage_percent = coverage_percentage(mapped, total);
 
         report.total_source_fields += total;
         report.total_mapped_fields += mapped;
@@ -102,11 +140,8 @@ pub fn compute_coverage(
         });
     }
 
-    report.overall_coverage_percent = if report.total_source_fields > 0 {
-        (report.total_mapped_fields as f64 / report.total_source_fields as f64) * 100.0
-    } else {
-        100.0
-    };
+    report.overall_coverage_percent =
+        coverage_percentage(report.total_mapped_fields, report.total_source_fields);
 
     // Note: target_schema could be used for inverse coverage or
     // additional metrics, but it's accepted for symmetry with
@@ -119,6 +154,7 @@ pub fn compute_coverage(
 /// Simpler coverage computation from raw schemas (avoids the
 /// function above's stub). Computes coverage of source fields
 /// that are present in target by name (camel/snake case aware).
+#[must_use]
 pub fn compute_field_coverage_by_name(
     source_schema: &Value,
     target_schema: &Value,
@@ -132,7 +168,7 @@ pub fn compute_field_coverage_by_name(
         if let Some(obj) = def_value.as_object() {
             if let Some(properties) = obj.get("properties").and_then(|p| p.as_object()) {
                 for field_name in properties.keys() {
-                    target_field_paths.insert(format!("{}.{}", type_name, field_name));
+                    target_field_paths.insert(format!("{type_name}.{field_name}"));
                 }
             }
         }
@@ -141,9 +177,8 @@ pub fn compute_field_coverage_by_name(
     let mut report = CoverageReport::default();
 
     for (type_name, def_value) in &source_defs {
-        let obj = match def_value.as_object() {
-            Some(o) => o,
-            None => continue,
+        let Some(obj) = def_value.as_object() else {
+            continue;
         };
 
         let properties: Vec<String> = obj
@@ -157,7 +192,7 @@ pub fn compute_field_coverage_by_name(
         let mut missing: Vec<String> = vec![];
 
         for prop in &properties {
-            let path = format!("{}.{}", type_name, prop);
+            let path = format!("{type_name}.{prop}");
             if target_field_paths.contains(&path) {
                 mapped += 1;
             } else {
@@ -165,11 +200,7 @@ pub fn compute_field_coverage_by_name(
             }
         }
 
-        let coverage_percent = if total > 0 {
-            (mapped as f64 / total as f64) * 100.0
-        } else {
-            100.0
-        };
+        let coverage_percent = coverage_percentage(mapped, total);
 
         report.total_source_fields += total;
         report.total_mapped_fields += mapped;
@@ -182,19 +213,15 @@ pub fn compute_field_coverage_by_name(
         });
     }
 
-    report.overall_coverage_percent = if report.total_source_fields > 0 {
-        (report.total_mapped_fields as f64 / report.total_source_fields as f64) * 100.0
-    } else {
-        100.0
-    };
+    report.overall_coverage_percent =
+        coverage_percentage(report.total_mapped_fields, report.total_source_fields);
 
     report
 }
 
 fn extract_defs(schema: &Value) -> std::collections::HashMap<String, Value> {
-    let obj = match schema.as_object() {
-        Some(o) => o,
-        None => return std::collections::HashMap::new(),
+    let Some(obj) = schema.as_object() else {
+        return std::collections::HashMap::new();
     };
     let defs = obj
         .get("$defs")
@@ -205,6 +232,7 @@ fn extract_defs(schema: &Value) -> std::collections::HashMap<String, Value> {
 }
 
 /// Format a coverage report as a human-readable summary.
+#[must_use]
 pub fn format_coverage_report(report: &CoverageReport) -> String {
     let mut lines: Vec<String> = vec![];
     lines.push(format!(
@@ -334,5 +362,45 @@ mod tests {
         let target = json!({});
         let report = compute_field_coverage_by_name(&source, &target);
         assert_eq!(report.overall_coverage_percent, 100.0);
+    }
+
+    #[test]
+    fn test_coverage_percentage_matches_plain_division() {
+        // The fast path has to produce exactly the same value as a plain
+        // `f64` division, so that the reported percentages do not change.
+        assert_eq!(coverage_percentage(0, 0), 100.0);
+        assert_eq!(coverage_percentage(0, 10), 0.0);
+        assert_eq!(coverage_percentage(10, 10), 100.0);
+        assert_eq!(coverage_percentage(1, 4), 25.0);
+        assert_eq!(coverage_percentage(1, 3), (1.0_f64 / 3.0_f64) * 100.0);
+        assert_eq!(coverage_percentage(2, 3), (2.0_f64 / 3.0_f64) * 100.0);
+    }
+
+    #[test]
+    #[allow(clippy::cast_precision_loss)]
+    fn test_coverage_percentage_avoids_f64_precision_loss() {
+        // 2^53 is the largest integer an `f64` can represent exactly.
+        let two_pow_53: usize = 9_007_199_254_740_992;
+        let mapped = two_pow_53;
+        let total = two_pow_53 + 1;
+
+        // The naive conversion rounds `2^53 + 1` down to `2^53` and therefore
+        // reports a perfect 100% coverage.
+        let naive = (mapped as f64 / total as f64) * 100.0;
+        assert_eq!(naive, 100.0);
+
+        // The exact computation keeps the single missing field visible.
+        let exact = coverage_percentage(mapped, total);
+        assert!(exact < 100.0);
+        assert!((exact - 100.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn test_coverage_percentage_large_counts_stay_in_range() {
+        let total = usize::MAX;
+        assert_eq!(coverage_percentage(total, total), 100.0);
+        assert_eq!(coverage_percentage(0, total), 0.0);
+        assert!(coverage_percentage(total / 2, total) > 49.9);
+        assert!(coverage_percentage(total / 2, total) < 50.1);
     }
 }

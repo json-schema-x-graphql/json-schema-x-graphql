@@ -26,15 +26,15 @@ pub const FEDERATION_IMPORTS: &[&str] = &[
 ];
 
 /// Produce the `extend schema @link(...)` line for Federation.
+#[must_use]
 pub fn federation_link_directive() -> String {
     let imports = FEDERATION_IMPORTS
         .iter()
-        .map(|i| format!("\"{}\"", i))
+        .map(|i| format!("\"{i}\""))
         .collect::<Vec<_>>()
         .join(", ");
     format!(
-        "extend schema @link(url: \"https://specs.apollo.dev/federation/v{}\", import: [{}])",
-        FEDERATION_VERSION, imports
+        "extend schema @link(url: \"https://specs.apollo.dev/federation/v{FEDERATION_VERSION}\", import: [{imports}])"
     )
 }
 
@@ -89,6 +89,7 @@ directive @rateLimit(limit: Int, window: String, roles: [String]) on FIELD_DEFIN
 
 /// Check whether an SDL string already contains federation directive
 /// definitions (heuristic: looks for `directive @key`).
+#[must_use]
 pub fn sdl_has_federation_directives(sdl: &str) -> bool {
     sdl.contains("directive @key")
         || sdl.contains("directive @shareable")
@@ -98,6 +99,7 @@ pub fn sdl_has_federation_directives(sdl: &str) -> bool {
 /// Inject federation directive definitions into an SDL string if they
 /// are not already present. The directives are prepended before the
 /// existing SDL content.
+#[must_use]
 pub fn ensure_federation_directives(sdl: &str) -> String {
     if sdl_has_federation_directives(sdl) {
         return sdl.to_string();

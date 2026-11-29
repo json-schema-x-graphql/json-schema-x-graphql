@@ -1,3 +1,7 @@
+use crate::types::{
+    ConversionOptions, IdInferenceStrategy as InternalIdInferenceStrategy,
+    NamingConvention as InternalNamingConvention, OutputFormat as InternalOutputFormat,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -77,6 +81,70 @@ impl Default for ConverterOptions {
             fail_on_warning: false,
             exclude_types: vec![],
             exclude_patterns: vec![],
+        }
+    }
+}
+
+/// Maps the serialisable API options onto the internal conversion options.
+///
+/// Both public entry points that accept [`ConverterOptions`] — the WASM
+/// `convert` binding and the GraphQL `convertJsonSchemaToGraphQL` mutation —
+/// used to carry their own copy of this mapping. They were byte-for-byte
+/// identical, so the mapping lives here once and is shared by both.
+///
+/// The internal options start from [`ConversionOptions::default()`]; every
+/// field the API exposes is overwritten, and the fields the API does not
+/// expose keep their crate defaults.
+///
+/// # Example
+///
+/// ```rust
+/// use json_schema_x_graphql::api_types::{ConverterOptions, FederationVersion};
+/// use json_schema_x_graphql::ConversionOptions;
+///
+/// let options = ConverterOptions {
+///     federation_version: FederationVersion::Auto,
+///     ..ConverterOptions::default()
+/// };
+///
+/// let internal = ConversionOptions::from(options);
+/// assert_eq!(internal.federation_version, 2);
+/// ```
+impl From<ConverterOptions> for ConversionOptions {
+    fn from(options: ConverterOptions) -> Self {
+        Self {
+            validate: options.validate,
+            include_descriptions: options.include_descriptions,
+            preserve_field_order: options.preserve_field_order,
+            federation_version: match options.federation_version {
+                FederationVersion::None => 0,
+                FederationVersion::V1 => 1,
+                FederationVersion::V2 => 2,
+                // `Auto` resolves to the latest supported federation version.
+                FederationVersion::Auto => 2,
+            },
+            include_federation_directives: options.include_federation_directives,
+            infer_ids: options.infer_ids,
+            id_strategy: match options.id_strategy {
+                IdInferenceStrategy::None => InternalIdInferenceStrategy::None,
+                IdInferenceStrategy::CommonPatterns => InternalIdInferenceStrategy::CommonPatterns,
+                IdInferenceStrategy::AllStrings => InternalIdInferenceStrategy::AllStrings,
+            },
+            naming_convention: match options.naming_convention {
+                NamingConvention::Preserve => InternalNamingConvention::Preserve,
+                NamingConvention::GraphqlIdiomatic => InternalNamingConvention::GraphqlIdiomatic,
+            },
+            output_format: match options.output_format {
+                OutputFormat::Sdl => InternalOutputFormat::Sdl,
+                OutputFormat::SdlWithFederationMetadata => {
+                    InternalOutputFormat::SdlWithFederationMetadata
+                }
+                OutputFormat::AstJson => InternalOutputFormat::AstJson,
+            },
+            fail_on_warning: options.fail_on_warning,
+            exclude_types: options.exclude_types,
+            exclude_patterns: options.exclude_patterns,
+            ..ConversionOptions::default()
         }
     }
 }

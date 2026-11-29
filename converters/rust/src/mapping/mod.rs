@@ -39,11 +39,11 @@ pub fn parse_field_mapping(value: &Value) -> FieldMapping {
                     snake: entry_obj
                         .get("snake")
                         .and_then(|v| v.as_str())
-                        .map(|s| s.to_string()),
+                        .map(std::string::ToString::to_string),
                     camel: entry_obj
                         .get("camel")
                         .and_then(|v| v.as_str())
-                        .map(|s| s.to_string()),
+                        .map(std::string::ToString::to_string),
                     locations: entry_obj
                         .get("locations")
                         .and_then(|v| v.as_array())
@@ -84,6 +84,7 @@ pub fn parse_field_mapping(value: &Value) -> FieldMapping {
 ///
 /// Accepts both `/foo/bar` and `foo/bar` formats. Tries direct
 /// key access, then camelCase/snake_case variants.
+#[must_use]
 pub fn resolve_pointer<'a>(schema: &'a Value, pointer: &str) -> Option<&'a Value> {
     if pointer.is_empty() || pointer == "/" {
         return Some(schema);
@@ -133,6 +134,7 @@ pub fn resolve_pointer<'a>(schema: &'a Value, pointer: &str) -> Option<&'a Value
 /// Tries direct resolution first, then falls back to any of the
 /// mapping's location candidates. Returns the resolved node and
 /// the path that was actually used.
+#[must_use]
 pub fn resolve_pointer_with_mapping(
     schema: &Value,
     pointer: &str,
@@ -163,7 +165,7 @@ pub fn resolve_pointer_with_mapping(
                 // Try the location with the remaining path appended
                 if i < parts.len() - 1 {
                     let remaining = parts[i + 1..].join("/");
-                    let combined = format!("{}/{}", location_clean, remaining);
+                    let combined = format!("{location_clean}/{remaining}");
                     if let Some(node) = resolve_pointer(schema, &combined) {
                         return Some((node.clone(), combined));
                     }
@@ -180,6 +182,7 @@ pub fn resolve_pointer_with_mapping(
 ///
 /// Federation keys reference fields in their source-form; this
 /// function maps source field names to their GraphQL equivalents.
+#[must_use]
 pub fn translate_federation_field_set(
     field_set: &str,
     mapping: &FieldMapping,
@@ -206,6 +209,7 @@ pub fn translate_federation_field_set(
 }
 
 /// Get all mapped locations for a given field name.
+#[must_use]
 pub fn locations_for(mapping: &FieldMapping, field_name: &str) -> Vec<String> {
     mapping
         .get(field_name)
@@ -214,6 +218,7 @@ pub fn locations_for(mapping: &FieldMapping, field_name: &str) -> Vec<String> {
 }
 
 /// Build an inverse mapping (GraphQL field name → snake_case source field).
+#[must_use]
 pub fn inverse_mapping(mapping: &FieldMapping) -> FieldMapping {
     let mut inverse = FieldMapping::new();
     for (key, entry) in mapping {

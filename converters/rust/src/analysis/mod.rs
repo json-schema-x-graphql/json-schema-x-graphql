@@ -47,6 +47,7 @@ pub struct SchemaStats {
 }
 
 /// Compute statistics for a JSON Schema.
+#[must_use]
 pub fn compute_stats(schema: &Value) -> SchemaStats {
     let mut stats = SchemaStats::default();
     let obj = match schema.as_object() {
@@ -96,7 +97,7 @@ fn compute_definition_stats(name: &str, def_schema: &Value) -> DefinitionStats {
         stats.description = obj
             .get("description")
             .and_then(|v| v.as_str())
-            .map(|s| s.to_string());
+            .map(std::string::ToString::to_string);
 
         // Determine kind
         stats.kind = determine_kind(obj);
@@ -115,7 +116,7 @@ fn compute_definition_stats(name: &str, def_schema: &Value) -> DefinitionStats {
             let required = obj
                 .get("required")
                 .and_then(|r| r.as_array())
-                .map(|arr| arr.len())
+                .map(std::vec::Vec::len)
                 .unwrap_or(0);
             stats.required_count = required;
 
@@ -123,9 +124,9 @@ fn compute_definition_stats(name: &str, def_schema: &Value) -> DefinitionStats {
             stats.nullable_count = properties.len().saturating_sub(required);
 
             // Skip field check
-            stats.has_skip_fields = properties
-                .iter()
-                .any(|(_, v)| v.get("x-graphql-skip").and_then(|s| s.as_bool()) == Some(true));
+            stats.has_skip_fields = properties.iter().any(|(_, v)| {
+                v.get("x-graphql-skip").and_then(serde_json::Value::as_bool) == Some(true)
+            });
         }
     }
 

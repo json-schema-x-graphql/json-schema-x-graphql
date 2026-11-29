@@ -4,7 +4,10 @@
 //! generates `type Query`, `type Mutation`, and `type Subscription`
 //! blocks in the output SDL.
 
+use crate::json_to_graphql::format_graphql_value;
+use regex::Regex;
 use serde_json::Value as JsonValue;
+use std::sync::OnceLock;
 
 /// Configuration for a single operation argument.
 #[derive(Debug, Clone)]
@@ -45,15 +48,14 @@ pub struct OperationsConfig {
 ///   }
 /// }
 /// ```
+#[must_use]
 pub fn parse_operations(schema: &JsonValue) -> OperationsConfig {
-    let obj = match schema.as_object() {
-        Some(o) => o,
-        None => return OperationsConfig::default(),
+    let Some(obj) = schema.as_object() else {
+        return OperationsConfig::default();
     };
 
-    let ops = match obj.get("x-graphql-operations").and_then(|v| v.as_object()) {
-        Some(o) => o,
-        None => return OperationsConfig::default(),
+    let Some(ops) = obj.get("x-graphql-operations").and_then(|v| v.as_object()) else {
+        return OperationsConfig::default();
     };
 
     OperationsConfig {
@@ -64,31 +66,35 @@ pub fn parse_operations(schema: &JsonValue) -> OperationsConfig {
 }
 
 fn parse_operation_group(group: Option<&JsonValue>) -> Vec<OperationField> {
-    let fields_obj = match group.and_then(|v| v.as_object()) {
-        Some(o) => o,
-        None => return vec![],
+    let Some(fields_map) = group.and_then(|v| v.as_object()) else {
+        return vec![];
     };
 
-    fields_obj
+    fields_map
         .iter()
-        .filter_map(|(name, field_config)| {
-            let field_obj = field_config.as_object()?;
-            let graphql_type = field_obj
+        .filter_map(|(name, field_value)| {
+            let field_config = field_value.as_object()?;
+            let graphql_type = field_config
                 .get("type")
                 .and_then(|v| v.as_str())
-                .map(|s| s.to_string())
-                .unwrap_or_else(|| "String".to_string());
-            let description = field_obj
+                .map_or_else(|| "String".to_string(), str::to_string);
+            let description = field_config
                 .get("description")
                 .and_then(|v| v.as_str())
-                .map(|s| s.to_string());
-            let deprecated = field_obj
-                .get("deprecated")
-                .and_then(|v| v.as_str())
-                .map(|s| s.to_string());
+                .map(str::to_string);
+            // `deprecated: true` means "deprecated without a reason", a
+            // string is used as the reason.
+            let deprecated = match field_config.get("deprecated") {
+                Some(JsonValue::String(reason)) => Some(reason.clone()),
+                Some(JsonValue::Bool(true)) => Some(String::new()),
+                _ => None,
+            };
 
-            let arguments =
-                parse_arguments(field_obj.get("args").or_else(|| field_obj.get("arguments")));
+            let arguments = parse_arguments(
+                field_config
+                    .get("args")
+                    .or_else(|| field_config.get("arguments")),
+            );
 
             Some(OperationField {
                 name: name.clone(),
@@ -102,32 +108,28 @@ fn parse_operation_group(group: Option<&JsonValue>) -> Vec<OperationField> {
 }
 
 fn parse_arguments(args_value: Option<&JsonValue>) -> Vec<OperationArgument> {
-    let args_obj = match args_value.and_then(|v| v.as_object()) {
-        Some(o) => o,
-        None => return vec![],
+    let Some(args_map) = args_value.and_then(|v| v.as_object()) else {
+        return vec![];
     };
 
-    args_obj
+    args_map
         .iter()
-        .filter_map(|(name, arg_config)| {
-            let arg_obj = arg_config.as_object()?;
-            let graphql_type = arg_obj
+        .filter_map(|(name, arg_value)| {
+            let arg_config = arg_value.as_object()?;
+            let graphql_type = arg_config
                 .get("type")
-                .or_else(|| arg_obj.get("x-graphql-type"))
+                .or_else(|| arg_config.get("x-graphql-type"))
                 .and_then(|v| v.as_str())
-                .map(|s| s.to_string())
-                .unwrap_or_else(|| "String".to_string());
-            let description = arg_obj
+                .map_or_else(|| "String".to_string(), str::to_string);
+            let description = arg_config
                 .get("description")
                 .and_then(|v| v.as_str())
-                .map(|s| s.to_string());
-            let default_value = arg_obj.get("default").map(|v| match v {
-                JsonValue::String(s) => format!("\"{}\"", s),
-                JsonValue::Bool(b) => b.to_string(),
-                JsonValue::Number(n) => n.to_string(),
-                JsonValue::Null => "null".to_string(),
-                other => other.to_string(),
-            });
+                .map(str::to_string);
+            // Defaults are embedded into the SDL, so they have to be
+            // serialized with the GraphQL literal rules (unquoted
+            // input-object keys, no exponential notation, escaped strings)
+            // instead of the JSON representation.
+            let default_value = arg_config.get("default").map(format_graphql_value);
 
             Some(OperationArgument {
                 name: name.clone(),
@@ -140,35 +142,118 @@ fn parse_arguments(args_value: Option<&JsonValue>) -> Vec<OperationArgument> {
 }
 
 /// Format a description as a GraphQL block string or single-line string.
-fn format_description(desc: &str, indent: &str) -> String {
+///
+/// Block strings are used for every description so that the text is emitted
+/// verbatim. Two GraphQL grammar rules have to be respected for the emitted
+/// SDL to stay parseable:
+///
+/// - a block string may not contain a triple quote, and the only escape the
+///   GraphQL grammar defines for block strings is `\"""`;
+/// - a block string may not *end* with a double quote, because the closing
+///   delimiter would merge with it (`"""x""""` is unterminated) — such
+///   descriptions are emitted in the multi-line form instead.
+///
+/// The result carries no indentation: the caller prefixes the line, so the
+/// block string always starts at the line it is written to.
+///
+/// Mirrors the Node engine's `formatDescription`
+/// (`converters/node/src/hints/operations.ts`).
+fn format_description(desc: &str) -> String {
     let trimmed = desc.trim();
     if trimmed.is_empty() {
         return String::new();
     }
-    if trimmed.contains('\n') {
-        format!("\"\"\"\n{}\n\"\"\"", trimmed)
+    let escaped = trimmed.replace("\"\"\"", "\\\"\"\"");
+    if escaped.contains('\n') || escaped.ends_with('"') {
+        format!("\"\"\"\n{escaped}\n\"\"\"")
     } else {
-        format!("{}\"\"\"{}\"\"\"", indent, trimmed)
+        format!("\"\"\"{escaped}\"\"\"")
     }
 }
 
+/// Detect whether `sdl` already contains an object type *definition* with the
+/// given name.
+///
+/// The check is line-anchored, so a type whose name merely starts with the
+/// same prefix (`type QueryFilter`) is not mistaken for `type Query`, and
+/// block strings are stripped first, so that a type name mentioned inside a
+/// description is not matched either.
+///
+/// Type *extensions* (`extend type Query`) deliberately do not count as a
+/// definition: an extension does not define the type, so the base type is
+/// still required. A document may hold both `type Query` and
+/// `extend type Query` — GraphQL merges the fields of the extension into
+/// the base type — so emitting a fresh `type Query` next to an existing
+/// extension is valid.
+///
+/// Mirrors the Node engine's `hasTypeDefinition`
+/// (`converters/node/src/hints/operations.ts`), which tests the same
+/// `^\s*type\s+<Name>\b` pattern over the description-stripped SDL.
+fn has_type_definition(sdl: &str, type_name: &str) -> bool {
+    static TYPE_DEFINITION: OnceLock<Regex> = OnceLock::new();
+    let regex = TYPE_DEFINITION.get_or_init(|| {
+        Regex::new(r"(?m)^\s*type\s+([_A-Za-z][_0-9A-Za-z]*)")
+            .expect("type definition pattern is valid")
+    });
+
+    regex
+        .captures_iter(&strip_block_strings(sdl))
+        .any(|caps| caps.get(1).is_some_and(|name| name.as_str() == type_name))
+}
+
+/// Replace every block string with an empty string so that its content
+/// cannot be mistaken for SDL.
+fn strip_block_strings(sdl: &str) -> String {
+    let mut result = String::with_capacity(sdl.len());
+    let mut rest = sdl;
+    while let Some(start) = rest.find("\"\"\"") {
+        result.push_str(&rest[..start]);
+        let after = &rest[start + 3..];
+        match after.find("\"\"\"") {
+            Some(end) => {
+                result.push_str("\"\"");
+                rest = &after[end + 3..];
+            }
+            None => {
+                // Unterminated block string: keep the remainder as it is.
+                result.push_str(&rest[start..]);
+                return result;
+            }
+        }
+    }
+    result.push_str(rest);
+    result
+}
+
 /// Generate SDL for an operation type (Query, Mutation, or Subscription).
+///
+/// Returns `None` when there are no fields to generate or when the type is
+/// already defined in `existing_sdl` — an operation type that is part of the
+/// document must not be emitted a second time.
+#[must_use]
 pub fn generate_operation_type(
     type_name: &str,
     fields: &[OperationField],
-    _existing_sdl: &str,
+    existing_sdl: &str,
 ) -> Option<String> {
     if fields.is_empty() {
         return None;
     }
 
+    if has_type_definition(existing_sdl, type_name) {
+        return None;
+    }
+
     let mut lines: Vec<String> = vec![];
-    lines.push(format!("type {} {{", type_name));
+    lines.push(format!("type {type_name} {{"));
 
     for field in fields {
         // Description
         if let Some(ref desc) = field.description {
-            lines.push(format!("  {}", format_description(desc, "  ")));
+            let formatted = format_description(desc);
+            if !formatted.is_empty() {
+                lines.push(format!("  {formatted}"));
+            }
         }
 
         // Build arguments
@@ -178,11 +263,14 @@ pub fn generate_operation_type(
             let mut arg_lines = Vec::new();
             for arg in &field.arguments {
                 if let Some(ref desc) = arg.description {
-                    arg_lines.push(format!("    \"\"\"{}\"\"\"", desc.trim()));
+                    let formatted = format_description(desc);
+                    if !formatted.is_empty() {
+                        arg_lines.push(format!("    {formatted}"));
+                    }
                 }
                 let mut decl = format!("    {}: {}", arg.name, arg.graphql_type);
                 if let Some(ref default) = arg.default_value {
-                    decl.push_str(&format!(" = {}", default));
+                    decl.push_str(&format!(" = {default}"));
                 }
                 arg_lines.push(decl);
             }
@@ -194,7 +282,7 @@ pub fn generate_operation_type(
                 .map(|arg| {
                     let mut arg_str = format!("{}: {}", arg.name, arg.graphql_type);
                     if let Some(ref default) = arg.default_value {
-                        arg_str.push_str(&format!(" = {}", default));
+                        arg_str.push_str(&format!(" = {default}"));
                     }
                     arg_str
                 })
@@ -210,7 +298,12 @@ pub fn generate_operation_type(
             if reason.is_empty() {
                 field_line.push_str(" @deprecated");
             } else {
-                field_line.push_str(&format!(" @deprecated(reason: \"{}\")", reason));
+                // The reason is embedded in the SDL, so it is serialized with
+                // the GraphQL string rules instead of raw interpolation.
+                field_line.push_str(&format!(
+                    " @deprecated(reason: {})",
+                    format_graphql_value(&JsonValue::String(reason.clone()))
+                ));
             }
         }
 
@@ -222,6 +315,15 @@ pub fn generate_operation_type(
 }
 
 /// Generate all operation type SDL blocks.
+///
+/// Only the *newly generated* blocks are returned — the existing SDL is never
+/// echoed back, so the caller can append the result without duplicating the
+/// document.
+///
+/// Every operation type is guarded independently: a `type Query` in the
+/// existing SDL suppresses the `Query` block only, `Mutation` and
+/// `Subscription` are still emitted when they are missing.
+#[must_use]
 pub fn generate_operations_sdl(config: &OperationsConfig, existing_sdl: &str) -> String {
     let mut blocks: Vec<String> = vec![];
 
@@ -249,12 +351,23 @@ pub fn generate_operations_sdl(config: &OperationsConfig, existing_sdl: &str) ->
 }
 
 /// Append operation types to existing SDL.
+///
+/// Only the *newly generated* blocks are appended — the existing SDL is
+/// never echoed back, so the document is not duplicated.
+///
+/// The blocks are joined with a blank line and the result is trimmed, which
+/// mirrors the Node engine's `injectOperations`
+/// (`converters/node/src/hints/operations.ts`).
+#[must_use]
 pub fn inject_operations(sdl: &str, config: &OperationsConfig) -> String {
     let ops_sdl = generate_operations_sdl(config, sdl);
     if ops_sdl.is_empty() {
         return sdl.to_string();
     }
-    format!("{}\n{}", sdl.trim_end(), ops_sdl)
+    if sdl.trim().is_empty() {
+        return ops_sdl.trim().to_string();
+    }
+    format!("{}\n\n{}", sdl.trim_end(), ops_sdl.trim())
 }
 
 #[cfg(test)]
@@ -322,5 +435,78 @@ mod tests {
         let config = OperationsConfig::default();
         let sdl = generate_operations_sdl(&config, "");
         assert!(sdl.is_empty());
+    }
+
+    #[test]
+    fn test_generate_operations_sdl_skips_existing_operation_type() {
+        let config = OperationsConfig {
+            queries: vec![OperationField {
+                name: "user".to_string(),
+                graphql_type: "User".to_string(),
+                description: None,
+                arguments: vec![],
+                deprecated: None,
+            }],
+            mutations: vec![],
+            subscriptions: vec![],
+        };
+
+        let existing = "type Query {\n  user: User\n}";
+        let sdl = generate_operations_sdl(&config, existing);
+        assert!(sdl.is_empty());
+    }
+
+    #[test]
+    fn test_has_type_definition_is_line_anchored() {
+        assert!(has_type_definition("type Query {\n  id: ID!\n}", "Query"));
+        assert!(has_type_definition("  type Query {", "Query"));
+        assert!(!has_type_definition(
+            "type QueryFilter {\n  id: ID!\n}",
+            "Query"
+        ));
+        assert!(!has_type_definition("type Query_ {\n  id: ID!\n}", "Query"));
+        assert!(!has_type_definition(
+            "extend type Query {\n  id: ID!\n}",
+            "Query"
+        ));
+        assert!(!has_type_definition("types Query {\n  id: ID!\n}", "Query"));
+        assert!(!has_type_definition(
+            "\"\"\"\ntype Query\n\"\"\"\n\ntype User {\n  id: ID!\n}",
+            "Query"
+        ));
+    }
+
+    #[test]
+    fn test_format_graphql_value() {
+        assert_eq!(format_graphql_value(&json!(null)), "null");
+        assert_eq!(format_graphql_value(&json!(true)), "true");
+        assert_eq!(format_graphql_value(&json!(10)), "10");
+        assert_eq!(format_graphql_value(&json!(1.5)), "1.5");
+        assert_eq!(format_graphql_value(&json!("a")), "\"a\"");
+        assert_eq!(format_graphql_value(&json!(["a", "b"])), "[\"a\", \"b\"]");
+        assert_eq!(
+            format_graphql_value(&json!({"name": "a", "limit": 10})),
+            "{name: \"a\", limit: 10}"
+        );
+        // Keys that are no valid GraphQL names are rewritten.
+        assert_eq!(
+            format_graphql_value(&json!({"not-a-name": 1})),
+            "{not_a_name: 1}"
+        );
+        // Numbers are never emitted in exponential notation.
+        assert!(!format_graphql_value(&json!(1e21)).contains('e'));
+    }
+
+    #[test]
+    fn test_deprecated_reason_is_escaped() {
+        let fields = vec![OperationField {
+            name: "user".to_string(),
+            graphql_type: "User".to_string(),
+            description: None,
+            arguments: vec![],
+            deprecated: Some("use \"other\" instead".to_string()),
+        }];
+        let sdl = generate_operation_type("Query", &fields, "").unwrap();
+        assert!(sdl.contains("@deprecated(reason: \"use \\\"other\\\" instead\")"));
     }
 }
