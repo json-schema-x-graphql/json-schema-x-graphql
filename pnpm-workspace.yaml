@@ -112,7 +112,7 @@ overrides:
   "@fastify/busboy": ^3.2.2
   "@fastify/busboy@<3.2.2": ^3.2.2
   "next@>=15.0.0 <16.0.0": 15.5.29
-  "next@>=16.0.0": 16.4.5
+  "next@>=16.0.0": 16.4.6
   sharp: ^0.35.4
   sharp@<0.35.4: ^0.35.4
   vitest: ^4.1.11
