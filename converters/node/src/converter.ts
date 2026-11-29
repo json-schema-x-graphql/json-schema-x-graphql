@@ -2179,14 +2179,11 @@ function formatDescription(
     // and treats every other backslash as a literal character. Doubling
     // backslashes here (as the inline branch below must do) would change the
     // value read back from the SDL, so only the triple quote is escaped.
-    //
-    // codeql[js/incomplete-sanitization] Not a false-negative: a GraphQL block
-    // string has exactly one escape sequence (`\"""`), so escaping backslashes
-    // here would corrupt the value rather than protect it. This mirrors
-    // graphql-js's own internal `escapeBlockString`, which replaces only
-    // `"""`. The residual risk the rule looks for — a trailing backslash
-    // combining with the closing delimiter — is handled structurally by the
-    // multi-line fallback below.
+    // This mirrors graphql-js's own internal `escapeBlockString`. The residual
+    // risk the sanitizer rule looks for — a trailing backslash combining with
+    // the closing delimiter — is handled structurally by the multi-line
+    // fallback below.
+    // codeql[js/incomplete-sanitization] Escaping backslashes here would corrupt the value: a GraphQL block string defines exactly one escape sequence (\"""), so this matches graphql-js's own escapeBlockString, and the trailing-delimiter case is handled by the multi-line fallback.
     const escaped = description.replace(/"""/g, '\\"""');
     // A value ending in `"` or `\` would merge with the closing delimiter
     // (`"""x""""` / `"""x\"""` are both unterminated), so those use the

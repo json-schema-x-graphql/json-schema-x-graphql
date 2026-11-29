@@ -144,12 +144,10 @@ function parseArguments(argsValue: unknown): OperationArgument[] {
 function formatDescription(desc: string): string {
   const trimmed = typeof desc === "string" ? desc.trim() : "";
   if (!trimmed) return "";
-  // codeql[js/incomplete-sanitization] Not a false-negative: a GraphQL block
-  // string has exactly one escape sequence (`\"""`), so escaping backslashes
-  // here would corrupt the value rather than protect it. This mirrors
-  // graphql-js's own internal `escapeBlockString`, which replaces only
-  // `"""`. A trailing backslash (or quote) that would combine with the closing
-  // delimiter is handled structurally by the multi-line fallback below.
+  // Block strings have exactly one escape sequence (`\"""`); every other
+  // backslash is literal, so this deliberately does not double them. The
+  // trailing-delimiter hazard is handled by the multi-line branch below.
+  // codeql[js/incomplete-sanitization] Escaping backslashes in a GraphQL block string would corrupt the value (only \""" is an escape), matching graphql-js's own escapeBlockString; a trailing backslash or quote is routed to the multi-line form instead.
   const escaped = trimmed.replace(/"""/g, '\\"""');
   if (
     escaped.includes("\n") ||
