@@ -48,6 +48,7 @@ export function classifyDirective(name: string): DirectiveTier {
     "policy",
     "cost",
     "listSize",
+    "link",
     "composeDirective",
   ]);
   if (federationDirectives.has(cleanName)) {

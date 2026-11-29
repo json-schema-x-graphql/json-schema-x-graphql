@@ -166,6 +166,8 @@ export function extractDirectives(
   return directives;
 }
 
+import { formatGraphQLValue } from "../graphql-literal.js";
+
 export function printDirectives(directives: GeneralizedDirective[]): string {
   if (directives.length === 0) {
     return "";
@@ -200,7 +202,7 @@ function formatDirectiveArgs(args: Record<string, any>): string {
           .join(", ")}]`;
       }
 
-      return `${key}: ${JSON.stringify(value)}`;
+      return `${key}: ${formatGraphQLValue(value)}`;
     })
     .join(", ");
 }

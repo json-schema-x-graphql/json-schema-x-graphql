@@ -152,3 +152,85 @@ describe("lintAll", () => {
     expect(issues.length).toBeGreaterThan(0);
   });
 });
+
+describe("name-keyed maps", () => {
+  it("does not report user-chosen property names as annotations", () => {
+    const schema = {
+      type: "object",
+      properties: {
+        "x-cost": { type: "number" },
+      },
+    };
+
+    const issues = lintAll(schema);
+
+    expect(issues.filter((i) => i.severity === "error")).toHaveLength(0);
+    expect(issues.filter((i) => i.message.includes("x-cost"))).toHaveLength(0);
+    expect(issues.some((i) => i.path.includes("$.properties.x-cost"))).toBe(
+      false,
+    );
+  });
+
+  it("does not report user-chosen names in the other name-keyed maps", () => {
+    const schema = {
+      type: "object",
+      patternProperties: {
+        "x-cost": { type: "number" },
+      },
+      $defs: {
+        "x-cost": { type: "number" },
+      },
+      definitions: {
+        "x-cost": { type: "number" },
+      },
+    };
+
+    const issues = lintAll(schema);
+
+    expect(issues.filter((i) => i.severity === "error")).toHaveLength(0);
+    expect(issues.filter((i) => i.message.includes("x-cost"))).toHaveLength(0);
+  });
+
+  it("still lints the child schemas of a name-keyed map", () => {
+    const schema = {
+      type: "object",
+      properties: {
+        total: {
+          type: "number",
+          "x-cost": "10", // deprecated attribute on a real schema
+        },
+      },
+    };
+
+    const issues = lintAll(schema);
+
+    const deprecated = issues.filter((i) =>
+      i.message.includes("Deprecated attribute 'x-cost'"),
+    );
+    expect(deprecated).toHaveLength(1);
+    expect(deprecated[0].severity).toBe("error");
+    expect(deprecated[0].path).toBe("$.properties.total.x-cost");
+  });
+
+  it("still reports schema level annotation violations", () => {
+    const schema = {
+      type: "object",
+      "x-cost": "10", // deprecated attribute on the schema itself
+      "x-custom-thing": "value", // non-standard x-* attribute
+      properties: {
+        id: { type: "string" },
+      },
+    };
+
+    const issues = lintAll(schema);
+
+    expect(
+      issues.some((i) => i.path === "$.x-cost" && i.severity === "error"),
+    ).toBe(true);
+    expect(
+      issues.some(
+        (i) => i.path === "$.x-custom-thing" && i.severity === "warning",
+      ),
+    ).toBe(true);
+  });
+});

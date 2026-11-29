@@ -24,6 +24,19 @@ const ALLOWED_NON_GRAPHQL = new Set([
     "x-last-updated",
     "x-source-path",
 ]);
+/**
+ * Keywords whose object members are keyed by user-chosen names — data
+ * property names or type names — instead of being annotation positions.
+ *
+ * The keys of these maps are *not* annotations, so a property literally named
+ * `x-cost` must not be reported as a deprecated attribute.
+ */
+const NAME_KEYED_MAPS = new Set([
+    "properties",
+    "patternProperties",
+    "$defs",
+    "definitions",
+]);
 /** Lint a JSON Schema value for x-graphql attribute issues. */
 export function lintSchema(schema) {
     const issues = [];
@@ -68,6 +81,17 @@ function lintValue(value, path, issues) {
     // Recurse
     for (const [k, v] of Object.entries(obj)) {
         const newPath = path === "$" ? `$.${k}` : `${path}.${k}`;
+        if (NAME_KEYED_MAPS.has(k) &&
+            v &&
+            typeof v === "object" &&
+            !Array.isArray(v)) {
+            // The members of these maps are named by the user, not annotated — lint
+            // the child schemas directly instead of checking the map's keys.
+            for (const [name, child] of Object.entries(v)) {
+                lintValue(child, `${newPath}.${name}`, issues);
+            }
+            continue;
+        }
         lintValue(v, newPath, issues);
     }
 }
@@ -101,15 +125,6 @@ export function lintDefinitionsCompleteness(schema) {
                 severity: "warning",
                 validator: "x-graphql-lint",
             });
-        }
-        // Federation key presence
-        const federation = defObj["x-graphql-federation"];
-        if (federation && "keys" in federation) {
-            const hasFederationKeys = "x-graphql-federation-keys" in defObj ||
-                "x-graphql-federation-key" in defObj;
-            if (!hasFederationKeys) {
-                // OK, keys are inside the federation object
-            }
         }
         // Check type-name PascalCase
         const typeName = defObj["x-graphql-type-name"];

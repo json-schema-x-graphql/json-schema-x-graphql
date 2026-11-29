@@ -21,6 +21,9 @@ module.exports = [
         require: "readonly",
         module: "readonly",
         exports: "readonly",
+        // `performance` is a Node global since Node 16 and is used by the
+        // API server and the benchmark harness.
+        performance: "readonly",
         clearImmediate: "readonly",
         clearInterval: "readonly",
         clearTimeout: "readonly",
@@ -31,8 +34,22 @@ module.exports = [
       parserOptions: {
         ecmaVersion: 2020,
         sourceType: "module",
-        projectService: true,
-        allowDefaultProject: true,
+        // Typed linting via the TypeScript project service.
+        //
+        // `*.test.ts` files are excluded from `tsconfig.json` (they are not
+        // part of the published build), so the project service cannot find
+        // them and would otherwise fail with a parser setup error
+        // ("file was not found by the project service"). Listing them in
+        // `allowDefaultProject` routes them through the default project
+        // instead, which keeps every linted file parseable.
+        projectService: {
+          allowDefaultProject: ["src/*.test.ts", "src/*/*.test.ts"],
+          // The default project is shared by every file that is not part of a
+          // tsconfig; raise the (deliberately low) default cap so the whole
+          // test suite can be parsed through it.
+          maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 64,
+        },
+        tsconfigRootDir: __dirname,
       },
     },
     plugins: {
@@ -47,6 +64,9 @@ module.exports = [
       ],
       "@typescript-eslint/explicit-function-return-types": "off",
       "@typescript-eslint/explicit-module-boundary-types": "off",
+      // `any` is pervasive in the existing conversion code; it stays a warning
+      // rather than an error so the gate keeps reporting it without blocking
+      // unrelated work.
       "@typescript-eslint/no-explicit-any": "warn",
       "@typescript-eslint/ban-ts-comment": "off",
       "constructor-super": "error",
@@ -105,6 +125,28 @@ module.exports = [
   },
   {
     files: ["src/**/*.bench.ts", "src/**/*.test.ts"],
+    languageOptions: {
+      globals: {
+        // Jest globals provided by the test runner.
+        describe: "readonly",
+        it: "readonly",
+        test: "readonly",
+        expect: "readonly",
+        beforeAll: "readonly",
+        afterAll: "readonly",
+        beforeEach: "readonly",
+        afterEach: "readonly",
+        jest: "readonly",
+      },
+    },
+    rules: {
+      "no-console": "off",
+    },
+  },
+  {
+    // Entry points whose whole purpose is to talk to the user on stdout, so
+    // `console.log` is the intended output channel rather than a smell.
+    files: ["src/validate-x-graphql.ts", "src/api-server.ts"],
     rules: {
       "no-console": "off",
     },

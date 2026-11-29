@@ -17,6 +17,7 @@ import {
 import {
   parseOperations,
   injectOperations,
+  generateOperationsSdl,
   OperationsConfig,
 } from "./operations.js";
 import {
@@ -38,6 +39,7 @@ import type { PaginationTypeConfig } from "./pagination.js";
 export {
   parseOperations,
   injectOperations,
+  generateOperationsSdl,
   type OperationsConfig,
   OperationField,
   OperationArgument,

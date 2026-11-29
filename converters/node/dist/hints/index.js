@@ -6,10 +6,10 @@
  * `converters/rust/src/hints/mod.rs`.
  */
 import { parseCustomScalars, injectCustomScalars, buildScalarFieldMap, applyScalarFieldReplacements, generateScalarsSdl, } from "./scalars.js";
-import { parseOperations, injectOperations, } from "./operations.js";
+import { parseOperations, injectOperations, generateOperationsSdl, } from "./operations.js";
 import { parsePagination, injectPaginationTypes, } from "./pagination.js";
 export { parseCustomScalars, injectCustomScalars, generateScalarsSdl, buildScalarFieldMap, applyScalarFieldReplacements, };
-export { parseOperations, injectOperations, };
+export { parseOperations, injectOperations, generateOperationsSdl, };
 export { parsePagination, injectPaginationTypes, };
 /** Parse all hint extensions from the schema. */
 export function parseHints(schema) {

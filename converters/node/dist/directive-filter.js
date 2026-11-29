@@ -33,6 +33,7 @@ export function classifyDirective(name) {
         "policy",
         "cost",
         "listSize",
+        "link",
         "composeDirective",
     ]);
     if (federationDirectives.has(cleanName)) {

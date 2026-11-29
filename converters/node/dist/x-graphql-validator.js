@@ -84,10 +84,22 @@ export function validateSchema(schema, path = "$") {
 export function validateExtensions(schema, path) {
     const errors = [];
     const extensions = {};
-    // Extract x-graphql extensions
+    // Extract x-graphql extensions.
+    //
+    // Two separate bugs used to make this a no-op, so `validateExtensions`
+    // reported every schema as valid:
+    //   1. the offset was 11 instead of the 10-character `x-graphql-` prefix,
+    //      yielding `ypeName` rather than `type-name`;
+    //   2. even at the right offset the raw kebab-case suffix was used as the
+    //      property name, while `XGraphQLExtensions` declares camelCase
+    //      properties (`typeName`, `typeKind`, `fieldNonNull`, ...).
+    // Converting kebab-case to camelCase matches the mapping that
+    // `x-graphql-extensions.ts` performs in its `switch`.
     for (const [key, value] of Object.entries(schema)) {
         if (key.startsWith("x-graphql-")) {
-            const extensionKey = key.substring(11);
+            const extensionKey = key
+                .slice("x-graphql-".length)
+                .replace(/-([a-z0-9])/g, (_match, char) => char.toUpperCase());
             extensions[extensionKey] = value;
         }
     }

@@ -7,6 +7,7 @@
  *
  * Mirrors the Rust implementation in `converters/rust/src/hints/operations.rs`.
  */
+import { formatGraphQLValue } from "../graphql-literal.js";
 /** Parse `x-graphql-operations` from the schema root. */
 export function parseOperations(schema) {
     const obj = schema;
@@ -64,32 +65,60 @@ function parseArguments(argsValue) {
             continue;
         const graphqlType = argObj.type ?? argObj["x-graphql-type"] ?? "String";
         const description = argObj.description;
+        // Defaults are embedded into SDL, so they must be serialized with the
+        // GraphQL literal rules (unquoted input-object keys, no exponential
+        // notation, escaped strings) rather than with `JSON.stringify`.
         const defaultValue = argObj.default !== undefined
-            ? formatDefaultValue(argObj.default)
+            ? formatGraphQLValue(argObj.default)
             : undefined;
         result.push({ name, graphqlType, description, defaultValue });
     }
     return result;
 }
-function formatDefaultValue(value) {
-    if (typeof value === "string")
-        return `"${value}"`;
-    if (typeof value === "boolean" || typeof value === "number") {
-        return String(value);
-    }
-    if (value === null)
-        return "null";
-    return JSON.stringify(value);
-}
-/** Format a description as a GraphQL block string or single-line string. */
+/**
+ * Format a description as a GraphQL block string.
+ *
+ * Block strings are used for every description so that the text is emitted
+ * verbatim.  Two GraphQL grammar rules have to be respected for the emitted
+ * SDL to stay parseable:
+ *
+ * - a block string may not contain a triple quote, and the only escape the
+ *   GraphQL grammar defines for block strings is `\"""`;
+ * - a block string may not *end* with a double quote, because the closing
+ *   delimiter would merge with it (`"""x""""` is unterminated) — such
+ *   descriptions are emitted in the multi-line form instead.
+ */
 function formatDescription(desc) {
-    const trimmed = desc.trim();
+    const trimmed = typeof desc === "string" ? desc.trim() : "";
     if (!trimmed)
         return "";
-    if (trimmed.includes("\n")) {
-        return `"""\n${trimmed}\n"""`;
+    const escaped = trimmed.replace(/"""/g, '\\"""');
+    if (escaped.includes("\n") || escaped.endsWith('"')) {
+        return `"""\n${escaped}\n"""`;
     }
-    return `"""${trimmed}"""`;
+    return `"""${escaped}"""`;
+}
+/**
+ * Detect whether `sdl` already contains an object type *definition* with the
+ * given name.
+ *
+ * The pattern is line-anchored, so a type whose name merely starts with the
+ * same prefix (`type QueryFilter`) is not mistaken for `type Query`, and
+ * block strings are stripped first, so that a type name mentioned inside a
+ * description is not matched either.
+ *
+ * Type *extensions* (`extend type Query`) deliberately do not count as a
+ * definition: an extension does not define the type, so the base type is
+ * still required.  A document may hold both `type Query` and
+ * `extend type Query` — GraphQL merges the fields of the extension into the
+ * base type — so emitting a fresh `type Query` next to an existing extension
+ * is valid, as long as the two do not define the same field name with
+ * conflicting types.
+ */
+function hasTypeDefinition(sdl, typeName) {
+    const withoutDescriptions = sdl.replace(/"""[\s\S]*?"""/g, '""');
+    // `typeName` is always one of the fixed operation type names.
+    return new RegExp(`^\\s*type\\s+${typeName}\\b`, "m").test(withoutDescriptions);
 }
 /** Generate SDL for an operation type (Query, Mutation, or Subscription). */
 export function generateOperationType(typeName, fields) {
@@ -135,7 +164,9 @@ export function generateOperationType(typeName, fields) {
                 fieldLine += " @deprecated";
             }
             else {
-                fieldLine += ` @deprecated(reason: "${field.deprecated}")`;
+                // The reason is embedded in SDL, so it is serialized with the
+                // GraphQL string rules instead of raw interpolation.
+                fieldLine += ` @deprecated(reason: ${formatGraphQLValue(field.deprecated)})`;
             }
         }
         lines.push(fieldLine);
@@ -143,27 +174,34 @@ export function generateOperationType(typeName, fields) {
     lines.push("}");
     return lines.join("\n");
 }
-/** Generate all operation type SDL blocks. */
+/**
+ * Generate all operation type SDL blocks.
+ *
+ * Only the *newly generated* blocks are returned — the existing SDL is never
+ * echoed back, so the caller can append the result without duplicating the
+ * document.
+ *
+ * Every operation type is guarded independently: a `type Query` in the
+ * existing SDL suppresses the `Query` block only, `Mutation` and
+ * `Subscription` are still emitted when they are missing.
+ */
 export function generateOperationsSdl(config, existingSdl = "") {
     const blocks = [];
     const querySdl = generateOperationType("Query", config.queries);
-    const mutationSdl = generateOperationType("Mutation", config.mutations);
-    const subscriptionSdl = generateOperationType("Subscription", config.subscriptions);
-    if (querySdl)
+    if (querySdl && !hasTypeDefinition(existingSdl, "Query")) {
         blocks.push(querySdl);
-    if (mutationSdl)
+    }
+    const mutationSdl = generateOperationType("Mutation", config.mutations);
+    if (mutationSdl && !hasTypeDefinition(existingSdl, "Mutation")) {
         blocks.push(mutationSdl);
-    if (subscriptionSdl)
+    }
+    const subscriptionSdl = generateOperationType("Subscription", config.subscriptions);
+    if (subscriptionSdl && !hasTypeDefinition(existingSdl, "Subscription")) {
         blocks.push(subscriptionSdl);
+    }
     if (blocks.length === 0)
         return "";
     blocks.push("");
-    // Append to existing SDL, but skip if existing SDL already has these types
-    if (existingSdl.includes("type Query"))
-        return existingSdl;
-    if (existingSdl.includes("type Mutation")) {
-        // Could merge, but for simplicity, skip
-    }
     return blocks.join("\n\n");
 }
 /** Append operation types to existing SDL. */

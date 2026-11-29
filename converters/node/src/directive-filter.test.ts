@@ -32,6 +32,12 @@ describe("classifyDirective", () => {
     expect(classifyDirective("@authenticated")).toBe("federation");
   });
 
+  it("classifies the @link directive as federation", () => {
+    // Mirrors the canonical list in converters/rust/src/directive_filter.rs.
+    expect(classifyDirective("@link")).toBe("federation");
+    expect(classifyDirective("link")).toBe("federation");
+  });
+
   it("classifies production custom directives", () => {
     expect(classifyDirective("@constraint")).toBe("custom");
     expect(classifyDirective("@cache")).toBe("custom");
@@ -67,6 +73,13 @@ describe("shouldIncludeDirective", () => {
     const mode: DirectiveFilterMode = { CUSTOM: ["@key"] };
     expect(shouldIncludeDirective("@key", mode)).toBe(false);
     expect(shouldIncludeDirective("@shareable", mode)).toBe(true);
+  });
+
+  it("keeps the filtering output unchanged for @link", () => {
+    // Classifying @link as federation must not change what the filter emits.
+    expect(shouldIncludeDirective("@link", "ALL")).toBe(true);
+    expect(shouldIncludeDirective("@link", "EXCLUDE_DRAFT")).toBe(true);
+    expect(shouldIncludeDirective("@link", "VIEWER_FRIENDLY")).toBe(false);
   });
 });
 
