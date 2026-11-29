@@ -82,3 +82,6 @@ type Fuzzedgecases {
   reservedWordsCollision: ReservedWordsCollision
 }
 
+# Implied Scalars
+scalar JSON
+

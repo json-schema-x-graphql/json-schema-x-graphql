@@ -100,3 +100,4 @@ type Complextestschema @auth @key(fields: "id") {
 scalar Date
 scalar DateTime
 scalar Email
+scalar JSON
