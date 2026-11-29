@@ -17,7 +17,7 @@ import type {
   DiagnosticKind,
 } from "./generated/types.js";
 export * from "./generated/types.js";
-import { parse, print } from "graphql";
+import { parse, print, Kind, type ASTNode } from "graphql";
 import {
   IJsonSchemaConverter,
   JsonSchema,
@@ -2175,23 +2175,17 @@ function formatDescription(
   const shouldBlock =
     description.includes("\n") || description.length >= BLOCK_THRESHOLD;
   if (shouldBlock) {
-    // A GraphQL *block* string defines exactly one escape sequence — `\"""` —
-    // and treats every other backslash as a literal character. Doubling
-    // backslashes here (as the inline branch below must do) would change the
-    // value read back from the SDL, so only the triple quote is escaped.
-    // This mirrors graphql-js's own internal `escapeBlockString`. The residual
-    // risk the sanitizer rule looks for — a trailing backslash combining with
-    // the closing delimiter — is handled structurally by the multi-line
-    // fallback below.
-    // codeql[js/incomplete-sanitization] Escaping backslashes here would corrupt the value: a GraphQL block string defines exactly one escape sequence (\"""), so this matches graphql-js's own escapeBlockString, and the trailing-delimiter case is handled by the multi-line fallback.
-    const escaped = description.replace(/"""/g, '\\"""');
-    // A value ending in `"` or `\` would merge with the closing delimiter
-    // (`"""x""""` / `"""x\"""` are both unterminated), so those use the
-    // multi-line form, where the delimiters sit on their own lines.
-    if (escaped.endsWith('"') || escaped.endsWith("\\")) {
-      return `"""\n${escaped}\n"""`;
-    }
-    return `"""${escaped}"""`;
+    // Delegate the escaping to graphql-js, which implements the block-string
+    // grammar: only `\"""` is an escape, so backslashes must *not* be doubled
+    // (doing so changes the value that parses back), and a value whose tail
+    // would merge with the closing delimiter is emitted in the multi-line form
+    // instead. Output is byte-identical to a hand-rolled escaper, and using
+    // the same library that parses the SDL keeps the two in lockstep.
+    return print({
+      kind: Kind.STRING,
+      value: description,
+      block: true,
+    } as unknown as ASTNode);
   }
   // An inline string *does* treat `\` as an escape introducer, so backslashes
   // are escaped first and then the quotes.

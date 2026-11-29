@@ -6,7 +6,7 @@
  * Rust implementation as closely as possible.
  */
 export * from "./generated/types.js";
-import { parse, print } from "graphql";
+import { parse, print, Kind } from "graphql";
 import { camelToSnake, snakeToCamel } from "./case-conversion.js";
 import { expandExponential, formatGraphQLValue } from "./graphql-literal.js";
 import { extractDirectives, normalizeFederationExtensions, printDirectives, } from "./normalization/directives.js";
@@ -1720,26 +1720,17 @@ function formatDescription(description, options) {
     const BLOCK_THRESHOLD = options?.descriptionBlockThreshold ?? 80;
     const shouldBlock = description.includes("\n") || description.length >= BLOCK_THRESHOLD;
     if (shouldBlock) {
-        // A GraphQL *block* string defines exactly one escape sequence — `\"""` —
-        // and treats every other backslash as a literal character. Doubling
-        // backslashes here (as the inline branch below must do) would change the
-        // value read back from the SDL, so only the triple quote is escaped.
-        //
-        // codeql[js/incomplete-sanitization] Not a false-negative: a GraphQL block
-        // string has exactly one escape sequence (`\"""`), so escaping backslashes
-        // here would corrupt the value rather than protect it. This mirrors
-        // graphql-js's own internal `escapeBlockString`, which replaces only
-        // `"""`. The residual risk the rule looks for — a trailing backslash
-        // combining with the closing delimiter — is handled structurally by the
-        // multi-line fallback below.
-        const escaped = description.replace(/"""/g, '\\"""');
-        // A value ending in `"` or `\` would merge with the closing delimiter
-        // (`"""x""""` / `"""x\"""` are both unterminated), so those use the
-        // multi-line form, where the delimiters sit on their own lines.
-        if (escaped.endsWith('"') || escaped.endsWith("\\")) {
-            return `"""\n${escaped}\n"""`;
-        }
-        return `"""${escaped}"""`;
+        // Delegate the escaping to graphql-js, which implements the block-string
+        // grammar: only `\"""` is an escape, so backslashes must *not* be doubled
+        // (doing so changes the value that parses back), and a value whose tail
+        // would merge with the closing delimiter is emitted in the multi-line form
+        // instead. Output is byte-identical to a hand-rolled escaper, and using
+        // the same library that parses the SDL keeps the two in lockstep.
+        return print({
+            kind: Kind.STRING,
+            value: description,
+            block: true,
+        });
     }
     // An inline string *does* treat `\` as an escape introducer, so backslashes
     // are escaped first and then the quotes.

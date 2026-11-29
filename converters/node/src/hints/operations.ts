@@ -8,6 +8,7 @@
  * Mirrors the Rust implementation in `converters/rust/src/hints/operations.rs`.
  */
 
+import { Kind, print, type ASTNode } from "graphql";
 import { formatGraphQLValue } from "../graphql-literal.js";
 
 export interface OperationArgument {
@@ -126,37 +127,22 @@ function parseArguments(argsValue: unknown): OperationArgument[] {
 /**
  * Format a description as a GraphQL block string.
  *
- * Block strings are used for every description so that the text is emitted
- * verbatim. In a GraphQL block string the *only* escape sequence is `\"""`
- * (a backslash otherwise has no special meaning), so escaping backslashes is
- * both unnecessary and wrong — it would emit `foo\bar` as `foo\\bar` and read
- * back a different value.
- *
- * What does have to be handled is a value that would collide with the closing
- * delimiter. `"""x\"""` and `"""x""""` are both unterminated, because the
- * trailing `\` or `"` combines with the closing `"""`. Those descriptions are
- * emitted in the multi-line form instead, where the value is followed by a
- * newline and the delimiters sit on their own lines:
- *
- * - a block string may not contain a triple quote, so `"""` becomes `\"""`;
- * - a block string may not *end* with a double quote or a backslash.
+ * The escaping is delegated to graphql-js's printer rather than reimplemented
+ * here. A block string has exactly one escape sequence (`\"""`), so doubling
+ * backslashes — which is what an *inline* string needs — would change the value
+ * that parses back out. graphql-js also handles the delimiter-collision cases
+ * (a value ending in `"` or `\`) by falling back to the multi-line form.
+ * Emitting through the same library that parses the SDL keeps the two from
+ * drifting apart.
  */
 function formatDescription(desc: string): string {
   const trimmed = typeof desc === "string" ? desc.trim() : "";
   if (!trimmed) return "";
-  // Block strings have exactly one escape sequence (`\"""`); every other
-  // backslash is literal, so this deliberately does not double them. The
-  // trailing-delimiter hazard is handled by the multi-line branch below.
-  // codeql[js/incomplete-sanitization] Escaping backslashes in a GraphQL block string would corrupt the value (only \""" is an escape), matching graphql-js's own escapeBlockString; a trailing backslash or quote is routed to the multi-line form instead.
-  const escaped = trimmed.replace(/"""/g, '\\"""');
-  if (
-    escaped.includes("\n") ||
-    escaped.endsWith('"') ||
-    escaped.endsWith("\\")
-  ) {
-    return `"""\n${escaped}\n"""`;
-  }
-  return `"""${escaped}"""`;
+  return print({
+    kind: Kind.STRING,
+    value: trimmed,
+    block: true,
+  } as unknown as ASTNode);
 }
 
 /**
