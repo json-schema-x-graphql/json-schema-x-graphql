@@ -65,7 +65,7 @@ pub fn convert(sdl: &str, _options: &ConversionOptions) -> Result<String, Conver
                         type_registry
                             .keys()
                             .next()
-                            .map(|s| s.to_string())
+                            .map(std::string::ToString::to_string)
                             .unwrap_or_default()
                     })
             }
@@ -136,7 +136,7 @@ impl<'a> ConversionContext<'a> {
         if self.root_type_name.as_deref() == Some(type_name) {
             "#".to_string()
         } else {
-            format!("#/definitions/{}", type_name)
+            format!("#/definitions/{type_name}")
         }
     }
 }

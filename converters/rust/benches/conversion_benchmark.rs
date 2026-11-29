@@ -37,7 +37,7 @@ const JSON_SCHEMA: &str = r#"{
     }
 }"#;
 
-const GRAPHQL_SDL: &str = r#"
+const GRAPHQL_SDL: &str = r"
 type Address {
     street: String
     city: String
@@ -57,7 +57,7 @@ type Query {
     user(id: ID!): User
     users: [User]
 }
-"#;
+";
 
 fn bench_json_to_graphql(c: &mut Criterion) {
     let converter = Converter::new();

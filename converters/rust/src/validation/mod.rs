@@ -29,6 +29,7 @@ pub struct FullStackValidator {
 }
 
 impl FullStackValidator {
+    #[must_use]
     pub fn new(strict: bool) -> Self {
         Self {
             json_validator: JsonSchemaValidator::new(strict),
@@ -72,12 +73,18 @@ pub struct FullStackValidationReport {
 impl FullStackValidationReport {
     pub fn is_valid(&self) -> bool {
         self.json_schema_result.is_fully_valid()
-            && self.graphql_report.as_ref().map_or(true, |r| r.is_valid())
+            && self
+                .graphql_report
+                .as_ref()
+                .map_or(true, graphql_sdl::GraphQLValidationReport::is_valid)
     }
 
     pub fn total_errors(&self) -> usize {
         let json_errors = self.json_schema_result.errors.len();
-        let graphql_errors = self.graphql_report.as_ref().map_or(0, |r| r.error_count());
+        let graphql_errors = self
+            .graphql_report
+            .as_ref()
+            .map_or(0, graphql_sdl::GraphQLValidationReport::error_count);
         json_errors + graphql_errors
     }
 
@@ -86,7 +93,7 @@ impl FullStackValidationReport {
         let graphql_warnings = self
             .graphql_report
             .as_ref()
-            .map_or(0, |r| r.warning_count());
+            .map_or(0, graphql_sdl::GraphQLValidationReport::warning_count);
         json_warnings + graphql_warnings
     }
 }
@@ -124,12 +131,12 @@ mod tests {
             }
         });
 
-        let sdl = r#"
+        let sdl = r"
             type User {
                 id: ID!
                 name: String
             }
-        "#;
+        ";
 
         let report = validator.validate_conversion(&schema, Some(sdl)).unwrap();
         assert!(report.is_valid());

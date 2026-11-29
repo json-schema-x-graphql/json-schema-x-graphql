@@ -102,7 +102,7 @@ fn bench_graphql_validation(c: &mut Criterion) {
     let validator = ComprehensiveGraphQLValidator::new();
 
     // Simple SDL
-    let simple_sdl = r#"
+    let simple_sdl = r"
         type User {
             id: ID!
             name: String!
@@ -111,7 +111,7 @@ fn bench_graphql_validation(c: &mut Criterion) {
         type Query {
             user(id: ID!): User
         }
-    "#;
+    ";
 
     group.throughput(Throughput::Elements(1));
     group.bench_function("simple_sdl", |b| {
@@ -119,7 +119,7 @@ fn bench_graphql_validation(c: &mut Criterion) {
     });
 
     // Complex SDL with interfaces and unions
-    let complex_sdl = r#"
+    let complex_sdl = r"
         interface Node {
             id: ID!
         }
@@ -144,7 +144,7 @@ fn bench_graphql_validation(c: &mut Criterion) {
             node(id: ID!): Node
             search(query: String!): [SearchResult!]!
         }
-    "#;
+    ";
 
     group.bench_function("complex_sdl", |b| {
         b.iter(|| validator.validate(black_box(complex_sdl)).unwrap())
@@ -236,16 +236,16 @@ fn bench_graphql_to_json_conversion(c: &mut Criterion) {
     let sdls = vec![
         (
             "small",
-            r#"
+            r"
                 type User {
                     id: ID!
                     name: String!
                 }
-            "#,
+            ",
         ),
         (
             "medium",
-            r#"
+            r"
                 type Product {
                     id: ID!
                     name: String!
@@ -259,7 +259,7 @@ fn bench_graphql_to_json_conversion(c: &mut Criterion) {
                 type Query {
                     product(id: ID!): Product
                 }
-            "#,
+            ",
         ),
     ];
 
@@ -292,12 +292,12 @@ fn bench_full_stack_validation(c: &mut Criterion) {
         }
     });
 
-    let sdl = r#"
+    let sdl = r"
         type User {
             id: ID!
             name: String
         }
-    "#;
+    ";
 
     group.bench_function("validate_both", |b| {
         b.iter(|| {
@@ -373,7 +373,7 @@ fn bench_real_world_schemas(c: &mut Criterion) {
     // Find all JSON schema files
     let schema_files: Vec<_> = fs::read_dir(&test_data_path)
         .unwrap()
-        .filter_map(|e| e.ok())
+        .filter_map(std::result::Result::ok)
         .map(|e| e.path())
         .filter(|p| p.is_file() && p.extension().is_some_and(|ext| ext == "json"))
         .take(5) // Limit to 5 files for benchmark
@@ -409,7 +409,7 @@ fn bench_memory_allocation(c: &mut Criterion) {
         let mut properties = serde_json::Map::new();
         for i in 0..*size {
             properties.insert(
-                format!("field_{}", i),
+                format!("field_{i}"),
                 json!({
                     "type": "string",
                     "x-graphql-field-name": format!("field{}", i)
@@ -424,7 +424,7 @@ fn bench_memory_allocation(c: &mut Criterion) {
         });
 
         group.bench_with_input(
-            BenchmarkId::from_parameter(format!("{}_fields", size)),
+            BenchmarkId::from_parameter(format!("{size}_fields")),
             &schema,
             |b, schema| b.iter(|| validator.validate(black_box(schema)).unwrap()),
         );

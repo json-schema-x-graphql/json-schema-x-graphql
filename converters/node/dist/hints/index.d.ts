@@ -6,13 +6,13 @@
  * `converters/rust/src/hints/mod.rs`.
  */
 import { parseCustomScalars, injectCustomScalars, buildScalarFieldMap, applyScalarFieldReplacements, generateScalarsSdl, ScalarConfig } from "./scalars.js";
-import { parseOperations, injectOperations, OperationsConfig } from "./operations.js";
+import { parseOperations, injectOperations, generateOperationsSdl, OperationsConfig } from "./operations.js";
 import { parsePagination, injectPaginationTypes, PaginationConfig } from "./pagination.js";
 export { parseCustomScalars, injectCustomScalars, generateScalarsSdl, buildScalarFieldMap, applyScalarFieldReplacements, };
 export type { ScalarConfig };
 import type { OperationField, OperationArgument } from "./operations.js";
 import type { PaginationTypeConfig } from "./pagination.js";
-export { parseOperations, injectOperations, type OperationsConfig, OperationField, OperationArgument, };
+export { parseOperations, injectOperations, generateOperationsSdl, type OperationsConfig, OperationField, OperationArgument, };
 export { parsePagination, injectPaginationTypes, type PaginationConfig, PaginationTypeConfig, };
 export interface HintData {
     scalars: ScalarConfig[];

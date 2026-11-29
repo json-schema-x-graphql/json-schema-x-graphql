@@ -3,6 +3,7 @@
 use crate::ddl::{RelationDef, TableDef};
 
 /// Sanitize a name for Mermaid entity (alphanumeric and underscore only).
+#[must_use]
 pub fn mermaid_entity_name(name: &str) -> String {
     let sanitized: String = name
         .chars()
@@ -28,7 +29,7 @@ pub fn mermaid_type(t: &str) -> String {
         .chars()
         .filter(|c| c.is_alphanumeric() || *c == '_')
         .collect();
-    if !sanitized.is_empty() && sanitized.chars().next().is_some_and(|c| c.is_alphabetic()) {
+    if !sanitized.is_empty() && sanitized.chars().next().is_some_and(char::is_alphabetic) {
         sanitized
     } else {
         "string".to_string()
@@ -36,6 +37,7 @@ pub fn mermaid_type(t: &str) -> String {
 }
 
 /// Build a Mermaid ER diagram string from tables and relations.
+#[must_use]
 pub fn to_mermaid_er(tables: &[TableDef], relations: &[RelationDef]) -> String {
     let mut lines: Vec<String> = vec!["erDiagram".to_string()];
     let entity_names: std::collections::HashMap<String, String> = tables
@@ -55,7 +57,7 @@ pub fn to_mermaid_er(tables: &[TableDef], relations: &[RelationDef]) -> String {
             .unwrap_or_else(|| mermaid_entity_name(&table.name));
 
         if !table.columns.is_empty() {
-            lines.push(format!("    {} {{", eid));
+            lines.push(format!("    {eid} {{"));
             for col in &table.columns {
                 let mut suffix = String::new();
                 if let Some(ref pk) = table.primary_key {
@@ -71,7 +73,7 @@ pub fn to_mermaid_er(tables: &[TableDef], relations: &[RelationDef]) -> String {
             }
             lines.push("    }".to_string());
         } else {
-            lines.push(format!("    {}", eid));
+            lines.push(format!("    {eid}"));
         }
     }
 
@@ -94,6 +96,7 @@ pub fn to_mermaid_er(tables: &[TableDef], relations: &[RelationDef]) -> String {
 }
 
 /// Build a full markdown document with the Mermaid ER diagram.
+#[must_use]
 pub fn to_mermaid_markdown(
     tables: &[TableDef],
     relations: &[RelationDef],
@@ -103,7 +106,7 @@ pub fn to_mermaid_markdown(
     let mut parts: Vec<String> = vec![];
 
     if let Some(t) = title {
-        parts.push(format!("# {}", t));
+        parts.push(format!("# {t}"));
         parts.push(String::new());
     }
 

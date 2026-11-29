@@ -559,14 +559,12 @@ impl GraphqlValueParser {
                             let hex = self.take_n(4)?;
                             let code = u32::from_str_radix(&hex, 16).map_err(|_| {
                                 ConversionError::InvalidGraphQLSdl(format!(
-                                    "Invalid unicode escape: {}",
-                                    hex
+                                    "Invalid unicode escape: {hex}"
                                 ))
                             })?;
                             let decoded = char::from_u32(code).ok_or_else(|| {
                                 ConversionError::InvalidGraphQLSdl(format!(
-                                    "Invalid unicode code point: {}",
-                                    code
+                                    "Invalid unicode code point: {code}"
                                 ))
                             })?;
                             value.push(decoded);
@@ -607,12 +605,10 @@ impl GraphqlValueParser {
                 Ok(())
             }
             Some(actual) => Err(ConversionError::InvalidGraphQLSdl(format!(
-                "Expected '{}' but found '{}'",
-                expected, actual
+                "Expected '{expected}' but found '{actual}'"
             ))),
             None => Err(ConversionError::InvalidGraphQLSdl(format!(
-                "Expected '{}' but reached end of input",
-                expected
+                "Expected '{expected}' but reached end of input"
             ))),
         }
     }

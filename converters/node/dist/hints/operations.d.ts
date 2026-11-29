@@ -29,7 +29,17 @@ export interface OperationsConfig {
 export declare function parseOperations(schema: any): OperationsConfig;
 /** Generate SDL for an operation type (Query, Mutation, or Subscription). */
 export declare function generateOperationType(typeName: string, fields: OperationField[]): string | null;
-/** Generate all operation type SDL blocks. */
+/**
+ * Generate all operation type SDL blocks.
+ *
+ * Only the *newly generated* blocks are returned — the existing SDL is never
+ * echoed back, so the caller can append the result without duplicating the
+ * document.
+ *
+ * Every operation type is guarded independently: a `type Query` in the
+ * existing SDL suppresses the `Query` block only, `Mutation` and
+ * `Subscription` are still emitted when they are missing.
+ */
 export declare function generateOperationsSdl(config: OperationsConfig, existingSdl?: string): string;
 /** Append operation types to existing SDL. */
 export declare function injectOperations(sdl: string, config: OperationsConfig): string;

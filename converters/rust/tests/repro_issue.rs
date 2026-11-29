@@ -57,7 +57,7 @@ username: String!
     let result = convert(schema, &options);
 
     if let Err(e) = &result {
-        println!("Error details: {:?}", e);
+        println!("Error details: {e:?}");
     }
 
     assert!(result.is_ok(), "Failed to parse schema: {:?}", result.err());

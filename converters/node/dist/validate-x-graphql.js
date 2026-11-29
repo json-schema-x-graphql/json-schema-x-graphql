@@ -17,7 +17,8 @@
  */
 import * as fs from "fs";
 import * as path from "path";
-import { validateSchema } from "./x-graphql-validator";
+import { fileURLToPath } from "url";
+import { validateSchema } from "./x-graphql-validator.js";
 function parseArgs(args) {
     const options = {
         failOnWarning: false,
@@ -254,8 +255,30 @@ function main() {
     const exitCode = outputResults(results, options);
     process.exit(exitCode);
 }
+/**
+ * ESM-safe equivalent of the CommonJS "is this the entry module?" check.
+ *
+ * The package is published as ESM (`"type": "module"`), so the CommonJS-only
+ * `require`/`module` bindings do not exist at runtime. `process.argv[1]` is the
+ * script Node was asked to run; resolving symlinks on both sides makes the
+ * comparison work through the `bin` shim npm creates, where `process.argv[1]`
+ * points at the symlink but `import.meta.url` points at the real file.
+ */
+function isDirectExecution() {
+    const entryPoint = process.argv[1];
+    if (!entryPoint) {
+        return false;
+    }
+    try {
+        return (fs.realpathSync(entryPoint) ===
+            fs.realpathSync(fileURLToPath(import.meta.url)));
+    }
+    catch {
+        return false;
+    }
+}
 // Run if executed directly
-if (require.main === module) {
+if (isDirectExecution()) {
     main();
 }
 export { main, parseArgs, validateFile, validateFiles };

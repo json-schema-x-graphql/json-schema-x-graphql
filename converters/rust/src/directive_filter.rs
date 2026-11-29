@@ -24,6 +24,7 @@ pub enum DirectiveTier {
 ///
 /// This is the canonical list used by the filter to determine
 /// which directives to include or exclude based on the active mode.
+#[must_use]
 pub fn classify_directive(name: &str) -> DirectiveTier {
     // Strip leading @ if present
     let name = name.trim_start_matches('@');
@@ -47,6 +48,7 @@ pub fn classify_directive(name: &str) -> DirectiveTier {
 
 /// Determine whether a directive should be included in the output
 /// based on the active filter mode.
+#[must_use]
 pub fn should_include_directive(name: &str, mode: &DirectiveFilterMode) -> bool {
     match mode {
         DirectiveFilterMode::All => true,
@@ -62,6 +64,16 @@ pub fn should_include_directive(name: &str, mode: &DirectiveFilterMode) -> bool 
         }
 
         DirectiveFilterMode::Custom(ref excluded) => {
+            // The exclusion list is matched case-insensitively: the names in
+            // the list usually come from a CLI flag or a configuration file
+            // where the user may write `@Key`, `@key` or `key`. GraphQL
+            // directive names are case-sensitive per spec, but this leniency
+            // only applies to the *filter configuration* — it never changes
+            // the directives that are emitted into the SDL.
+            //
+            // This matches the Node engine, which lower-cases both sides
+            // before comparing them
+            // (`converters/node/src/directive-filter.ts`).
             let name = name.trim_start_matches('@');
             !excluded
                 .iter()
@@ -72,6 +84,7 @@ pub fn should_include_directive(name: &str, mode: &DirectiveFilterMode) -> bool 
 
 /// Filter a list of directive strings, keeping only those allowed
 /// by the active mode.
+#[must_use]
 pub fn filter_directive_list(directives: &[String], mode: &DirectiveFilterMode) -> Vec<String> {
     directives
         .iter()
@@ -351,6 +364,7 @@ fn filter_directives(input: &str, mode: &DirectiveFilterMode) -> String {
 /// Given a line like `  id: ID! @key(fields: "id") @shareable`,
 /// strips directives that should be excluded based on the mode.
 /// `@` inside string literals and block strings is preserved.
+#[must_use]
 pub fn filter_line_directives(line: &str, mode: &DirectiveFilterMode) -> String {
     filter_directives(line, mode)
 }
@@ -359,6 +373,7 @@ pub fn filter_line_directives(line: &str, mode: &DirectiveFilterMode) -> String 
 ///
 /// Scans the whole document in a single pass so scanner state (in
 /// particular block strings) carries across lines.
+#[must_use]
 pub fn filter_sdl_directives(sdl: &str, mode: &DirectiveFilterMode) -> String {
     filter_directives(sdl, mode)
 }
@@ -421,6 +436,20 @@ mod tests {
     #[test]
     fn test_should_include_custom_exclusion() {
         let mode = DirectiveFilterMode::Custom(vec!["@key".to_string()]);
+        assert!(!should_include_directive("@key", &mode));
+        assert!(should_include_directive("@shareable", &mode));
+    }
+
+    #[test]
+    fn test_should_include_custom_exclusion_is_case_insensitive() {
+        // The Node engine lower-cases both sides of the comparison, so the
+        // Rust implementation has to do the same to stay in parity.
+        let mode = DirectiveFilterMode::Custom(vec!["@key".to_string()]);
+        assert!(!should_include_directive("@Key", &mode));
+        assert!(!should_include_directive("@KEY", &mode));
+        assert!(!should_include_directive("key", &mode));
+
+        let mode = DirectiveFilterMode::Custom(vec!["@Key".to_string()]);
         assert!(!should_include_directive("@key", &mode));
         assert!(should_include_directive("@shareable", &mode));
     }

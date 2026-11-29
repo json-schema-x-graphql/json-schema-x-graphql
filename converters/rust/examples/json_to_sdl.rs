@@ -24,7 +24,7 @@ fn main() {
     let json_content = match fs::read_to_string(input_file) {
         Ok(content) => content,
         Err(e) => {
-            eprintln!("Error reading file '{}': {}", input_file, e);
+            eprintln!("Error reading file '{input_file}': {e}");
             process::exit(1);
         }
     };
@@ -47,10 +47,10 @@ fn main() {
     // Convert JSON Schema to GraphQL SDL
     match converter.json_schema_to_graphql(&json_content) {
         Ok(sdl) => {
-            println!("{}", sdl);
+            println!("{sdl}");
         }
         Err(e) => {
-            eprintln!("Conversion error: {:?}", e);
+            eprintln!("Conversion error: {e:?}");
             process::exit(1);
         }
     }

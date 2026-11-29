@@ -26,12 +26,12 @@ fn to_json(sdl: &str) -> Value {
 #[test]
 fn self_referencing_root_type_uses_root_pointer() {
     let json = to_json(
-        r#"
+        r"
         type User {
             id: ID!
             friends: [User!]
         }
-        "#,
+        ",
     );
 
     let friends = &json["properties"]["friends"]["items"]["$ref"];
@@ -51,12 +51,12 @@ fn self_referencing_root_type_uses_root_pointer() {
 /// JSON Schema has to be consumable by the JSON Schema -> GraphQL direction.
 #[test]
 fn self_referencing_root_type_round_trips_back_to_sdl() {
-    let sdl = r#"
+    let sdl = r"
         type User {
             id: ID!
             friends: [User!]
         }
-        "#;
+        ";
 
     let json = converter()
         .graphql_to_json_schema(sdl)
@@ -76,7 +76,7 @@ fn self_referencing_root_type_round_trips_back_to_sdl() {
 #[test]
 fn references_to_other_types_keep_definitions_pointer() {
     let json = to_json(
-        r#"
+        r"
         type User {
             id: ID!
             posts: [Post!]!
@@ -85,7 +85,7 @@ fn references_to_other_types_keep_definitions_pointer() {
         type Post {
             id: ID!
         }
-        "#,
+        ",
     );
 
     let posts = &json["properties"]["posts"]["items"]["$ref"];

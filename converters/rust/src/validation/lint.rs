@@ -34,6 +34,7 @@ const ALLOWED_NON_GRAPHQL: &[&str] = &[
 /// Lint a JSON Schema value for x-graphql attribute issues.
 ///
 /// Returns a list of warnings (non-fatal) and errors (fatal).
+#[must_use]
 pub fn lint_schema(schema: &Value) -> Vec<ValidationIssue> {
     let mut issues = Vec::new();
     lint_value(schema, "$", &mut issues);
@@ -46,10 +47,9 @@ fn lint_value(value: &Value, path: &str, issues: &mut Vec<ValidationIssue>) {
         for (deprecated, replacement) in DEPRECATED_ATTRIBUTES {
             if obj.contains_key(*deprecated) {
                 issues.push(ValidationIssue {
-                    path: format!("{}.{}", path, deprecated),
+                    path: format!("{path}.{deprecated}"),
                     message: format!(
-                        "Deprecated attribute '{}' found. Use '{}' instead.",
-                        deprecated, replacement
+                        "Deprecated attribute '{deprecated}' found. Use '{replacement}' instead."
                     ),
                     severity: ValidationSeverity::Error,
                     validator: "x-graphql-lint".to_string(),
@@ -65,10 +65,9 @@ fn lint_value(value: &Value, path: &str, issues: &mut Vec<ValidationIssue>) {
                 && !ALLOWED_NON_GRAPHQL.contains(&key.as_str())
             {
                 issues.push(ValidationIssue {
-                    path: format!("{}.{}", path, key),
+                    path: format!("{path}.{key}"),
                     message: format!(
-                        "Non-standard x-* attribute '{}'. Consider using x-graphql-* namespace.",
-                        key
+                        "Non-standard x-* attribute '{key}'. Consider using x-graphql-* namespace."
                     ),
                     severity: ValidationSeverity::Warning,
                     validator: "x-graphql-lint".to_string(),
@@ -79,15 +78,15 @@ fn lint_value(value: &Value, path: &str, issues: &mut Vec<ValidationIssue>) {
         // Recurse into nested objects
         for (key, val) in obj.iter() {
             let new_path = if path == "$" {
-                format!("$.{}", key)
+                format!("$.{key}")
             } else {
-                format!("{}.{}", path, key)
+                format!("{path}.{key}")
             };
             lint_value(val, &new_path, issues);
         }
     } else if let Value::Array(arr) = value {
         for (i, val) in arr.iter().enumerate() {
-            let new_path = format!("{}[{}]", path, i);
+            let new_path = format!("{path}[{i}]");
             lint_value(val, &new_path, issues);
         }
     }
@@ -98,6 +97,7 @@ fn lint_value(value: &Value, path: &str, issues: &mut Vec<ValidationIssue>) {
 /// Checks:
 /// - Missing `x-graphql-type-name` on object definitions
 /// - Missing federation keys on types with `x-graphql-federation`
+#[must_use]
 pub fn lint_definitions_completeness(schema: &Value) -> Vec<ValidationIssue> {
     let mut issues = Vec::new();
     let obj = match schema.as_object() {
@@ -128,10 +128,9 @@ pub fn lint_definitions_completeness(schema: &Value) -> Vec<ValidationIssue> {
 
                 if is_object && !has_type_name && !has_title {
                     issues.push(ValidationIssue {
-                        path: format!("$.$defs.{}", def_name),
+                        path: format!("$.$defs.{def_name}"),
                         message: format!(
-                            "Object definition '{}' missing x-graphql-type-name. Consider adding one for explicit type naming.",
-                            def_name
+                            "Object definition '{def_name}' missing x-graphql-type-name. Consider adding one for explicit type naming."
                         ),
                         severity: ValidationSeverity::Warning,
                         validator: "x-graphql-lint".to_string(),
@@ -158,10 +157,9 @@ pub fn lint_definitions_completeness(schema: &Value) -> Vec<ValidationIssue> {
                         .and_then(|f| f.get("keys"));
                     if keys.is_none() {
                         issues.push(ValidationIssue {
-                            path: format!("$.$defs.{}", def_name),
+                            path: format!("$.$defs.{def_name}"),
                             message: format!(
-                                "Definition '{}' has x-graphql-federation but no keys specified. Add x-graphql-federation-keys or x-graphql-federation.keys.",
-                                def_name
+                                "Definition '{def_name}' has x-graphql-federation but no keys specified. Add x-graphql-federation-keys or x-graphql-federation.keys."
                             ),
                             severity: ValidationSeverity::Warning,
                             validator: "x-graphql-lint".to_string(),
@@ -175,10 +173,9 @@ pub fn lint_definitions_completeness(schema: &Value) -> Vec<ValidationIssue> {
                     if let Some(first_char) = type_name.chars().next() {
                         if !first_char.is_uppercase() {
                             issues.push(ValidationIssue {
-                                path: format!("$.$defs.{}.x-graphql-type-name", def_name),
+                                path: format!("$.$defs.{def_name}.x-graphql-type-name"),
                                 message: format!(
-                                    "Type name '{}' should use PascalCase (start with uppercase).",
-                                    type_name
+                                    "Type name '{type_name}' should use PascalCase (start with uppercase)."
                                 ),
                                 severity: ValidationSeverity::Warning,
                                 validator: "x-graphql-lint".to_string(),
@@ -199,12 +196,10 @@ pub fn lint_definitions_completeness(schema: &Value) -> Vec<ValidationIssue> {
                                 if field_name.contains('_') {
                                     issues.push(ValidationIssue {
                                         path: format!(
-                                            "$.${}.properties.{}.x-graphql-field-name",
-                                            def_name, prop_name
+                                            "$.${def_name}.properties.{prop_name}.x-graphql-field-name"
                                         ),
                                         message: format!(
-                                            "Field name '{}' uses snake_case. GraphQL fields should use camelCase.",
-                                            field_name
+                                            "Field name '{field_name}' uses snake_case. GraphQL fields should use camelCase."
                                         ),
                                         severity: ValidationSeverity::Warning,
                                         validator: "x-graphql-lint".to_string(),
@@ -222,6 +217,7 @@ pub fn lint_definitions_completeness(schema: &Value) -> Vec<ValidationIssue> {
 }
 
 /// Run all linting rules and return combined issues.
+#[must_use]
 pub fn lint_all(schema: &Value) -> Vec<ValidationIssue> {
     let mut issues = lint_schema(schema);
     issues.extend(lint_definitions_completeness(schema));

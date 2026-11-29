@@ -38,7 +38,7 @@ pub fn parse_pagination(schema: &JsonValue) -> PaginationConfig {
 
     let enabled = pagination
         .get("enabled")
-        .and_then(|v| v.as_bool())
+        .and_then(serde_json::Value::as_bool)
         .unwrap_or(false);
 
     if !enabled {
@@ -62,12 +62,12 @@ fn parse_pagination_types(pagination: &JsonValue) -> Vec<PaginationTypeConfig> {
             let connection_name = config
                 .get("connection")
                 .and_then(|v| v.as_str())
-                .map(|s| s.to_string())
+                .map(std::string::ToString::to_string)
                 .unwrap_or_else(|| format!("{}Connection", pascal_case(type_name)));
             let edge_name = config
                 .get("edge")
                 .and_then(|v| v.as_str())
-                .map(|s| s.to_string())
+                .map(std::string::ToString::to_string)
                 .unwrap_or_else(|| format!("{}Edge", pascal_case(type_name)));
 
             PaginationTypeConfig {
@@ -88,7 +88,7 @@ fn pascal_case(s: &str) -> String {
                 None => String::new(),
                 Some(first) => {
                     let mut result: String = first.to_uppercase().collect();
-                    result.extend(chars.flat_map(|c| c.to_lowercase()));
+                    result.extend(chars.flat_map(char::to_lowercase));
                     result
                 }
             }
@@ -97,6 +97,7 @@ fn pascal_case(s: &str) -> String {
 }
 
 /// Generate the PageInfo type SDL.
+#[must_use]
 pub fn generate_page_info_sdl(existing_sdl: &str) -> Option<String> {
     if existing_sdl.contains("type PageInfo") {
         return None;
@@ -121,6 +122,7 @@ type PageInfo {
 }
 
 /// Generate Relay Connection and Edge types for a pagination config.
+#[must_use]
 pub fn generate_pagination_types_sdl(config: &PaginationConfig, existing_sdl: &str) -> String {
     if !config.enabled || config.types.is_empty() {
         return String::new();
@@ -183,6 +185,7 @@ type {connection_name} {{
 }
 
 /// Append pagination types to existing SDL.
+#[must_use]
 pub fn inject_pagination_types(sdl: &str, config: &PaginationConfig) -> String {
     let pagination_sdl = generate_pagination_types_sdl(config, sdl);
     if pagination_sdl.is_empty() {

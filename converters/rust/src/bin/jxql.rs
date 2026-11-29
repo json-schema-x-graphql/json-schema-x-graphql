@@ -154,10 +154,10 @@ async fn main() -> Result<()> {
     // Output
     if let Some(output_path) = args.output {
         fs::write(&output_path, &result)
-            .context(format!("Failed to write output to {:?}", output_path))?;
-        eprintln!("Successfully converted and saved to {:?}", output_path);
+            .context(format!("Failed to write output to {output_path:?}"))?;
+        eprintln!("Successfully converted and saved to {output_path:?}");
     } else {
-        println!("{}", result);
+        println!("{result}");
     }
 
     Ok(())

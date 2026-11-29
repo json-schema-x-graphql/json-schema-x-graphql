@@ -17,18 +17,18 @@ import type {
   DiagnosticKind,
 } from "./generated/types.js";
 export * from "./generated/types.js";
-import { parse, print } from "graphql";
+import { parse, print, Kind, type ASTNode } from "graphql";
 import {
   IJsonSchemaConverter,
   JsonSchema,
   ExtendedConverterOptions,
   NormalizedConverterOptions,
   GraphQLDirective,
-  GraphQLOperationArg,
   ConversionContext,
   JsonSchemaInput,
 } from "./interfaces.js";
 import { camelToSnake, snakeToCamel } from "./case-conversion.js";
+import { expandExponential, formatGraphQLValue } from "./graphql-literal.js";
 import {
   extractDirectives,
   GeneralizedDirective,
@@ -54,6 +54,8 @@ export {
 export * from "./hints/index.js";
 import { lintAll, type ValidationIssue } from "./validation-lint.js";
 export { lintSchema, lintAll } from "./validation-lint.js";
+import { ConversionError } from "./errors.js";
+export { ConversionError };
 
 // ExtendedConverterOptions and others moved to interfaces.ts
 
@@ -63,16 +65,25 @@ export { lintSchema, lintAll } from "./validation-lint.js";
 
 // Helper interfaces moved to interfaces.ts
 
-// ConversionContext and JsonSchemaInput moved to interfaces.ts
-
-class ConversionError extends Error {
-  constructor(
-    message: string,
-    public code?: string,
-  ) {
-    super(message);
-    this.name = "ConversionError";
-  }
+/**
+ * Deterministic code-unit ordering.
+ *
+ * `String.prototype.localeCompare` depends on the runtime's locale and ICU
+ * build, so it is not reproducible across environments — and it disagrees
+ * with the Rust engine, which sorts property names with `Vec::sort()` on
+ * `String` (byte order). `localeCompare` puts `"Beta"` *after* `"alpha"`
+ * because locale collation ignores case at the primary level, whereas
+ * code-unit ordering puts it before. This module promises deterministic
+ * output that mirrors Rust, so the comparison is done on code units.
+ *
+ * (UTF-8 byte order and UTF-16 code-unit order agree on the whole BMP and on
+ * the astral planes; they can only disagree between a U+E000-U+FFFF character
+ * and a supplementary character, which cannot occur in a GraphQL name.)
+ */
+function compareCodeUnits(a: string, b: string): number {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
 }
 
 function shouldExcludeType(
@@ -121,6 +132,26 @@ function shouldExcludeType(
   }
 
   return false;
+}
+
+/**
+ * Whether a field name is excluded by `excludePatterns`.
+ *
+ * `excludePatterns` is documented as applying to type names *and* field names
+ * individually (`generated/types.ts`), and the Rust engine checks it against
+ * the sanitized field name in `convert_field` (`json_to_graphql.rs:1316`).
+ * Only the regex patterns apply here: `excludeTypes` and
+ * `excludeTypeSuffixes` are type-level concerns in both engines.
+ */
+function shouldExcludeField(
+  fieldName: string,
+  options: NormalizedConverterOptions,
+): boolean {
+  if (!fieldName) return true;
+  return (
+    !!options.excludeRegexes &&
+    options.excludeRegexes.some((regex) => regex.test(fieldName))
+  );
 }
 
 // --- Public API ----------------------------------------------------------------
@@ -190,7 +221,7 @@ function jsonSchemaToGraphQLInternal(
   if (definitions) {
     const entries = normalized.preserveFieldOrder
       ? Object.entries(definitions)
-      : Object.entries(definitions).sort(([a], [b]) => a.localeCompare(b));
+      : Object.entries(definitions).sort(([a], [b]) => compareCodeUnits(a, b));
 
     // First pass: assign names to all definitions to handle collisions
     const assignedNames = new Set<string>(context.generatedTypes);
@@ -220,17 +251,36 @@ function jsonSchemaToGraphQLInternal(
     }
   }
 
-  const rootTypeName = getTypeName(schema, context, schema.title ?? "Root");
+  // A root object type must be named. Both engines derive the name from
+  // `x-graphql-type-name` / `x-graphql.typeName` / `title`; when none of those
+  // is present Node used to invent `Root`, which can collide with a real user
+  // type and does not follow the naming convention the rest of the conversion
+  // applies. Rust refuses to guess (json_to_graphql.rs, `missing_field`), and
+  // that is the safer of the two behaviours, so Node now matches it exactly —
+  // including the condition (only an object with `properties` and no `$defs`
+  // /`definitions` is an error; otherwise no root type is emitted at all).
+  const rootTypeName = getTypeName(schema, context);
   if (rootTypeName) {
     context.typeNames.set("#", rootTypeName);
     context.typeNames.set("#/", rootTypeName);
+  } else if (schema.properties && !schema.$defs && !schema.definitions) {
+    throw new ConversionError(
+      "Missing required field: title or x-graphql-type-name (required for root object type)",
+      "MISSING_FIELD",
+    );
   }
   if (rootTypeName && !shouldExcludeType(rootTypeName, context.options)) {
     convertTypeDefinition(schema, rootTypeName, context);
   }
 
   emitImpliedScalars(context);
-  emitOperations(schema, context);
+  // Operation types from `x-graphql-operations` are rendered by the hints
+  // pipeline (`applyHints` -> `injectOperations`), which is the single
+  // renderer and mirrors Rust, where only `hints::operations` exists. This
+  // used to also be emitted here with a second, less capable renderer that
+  // dropped argument docstrings; with `includeOperationalTypes` enabled it ran
+  // first and then suppressed the hints block, so #235's formatting was lost.
+  // See #318 and #235.
 
   const finalSDL = context.output
     .join("\n")
@@ -291,122 +341,225 @@ function graphqlToJsonSchemaInternal(
 ): string {
   const normalized = normalizeOptions(options);
 
+  // Only `parse()` is allowed to fall back. The previous `try/catch` wrapped
+  // the whole conversion, so an internal failure *after* a successful parse
+  // silently switched to the much weaker `fallbackGraphqlToJsonSchema`, which
+  // flattens types and changes scalar/description behaviour while hiding the
+  // actual defect.
+  let doc: ReturnType<typeof parse>;
   try {
-    // Parse GraphQL SDL into AST
-    const doc = parse(graphqlSdl);
-
-    // Build type registry from definitions
-    const typeRegistry = new Map<string, GraphQLTypeDefinition>();
-    const rootTypes = {
-      query: null as string | null,
-      mutation: null as string | null,
-    };
-
-    for (const def of doc.definitions) {
-      if (
-        def.kind === "ObjectTypeDefinition" ||
-        def.kind === "InterfaceTypeDefinition"
-      ) {
-        const typeName = def.name?.value;
-        if (typeName && typeName !== "Query" && typeName !== "Mutation") {
-          typeRegistry.set(typeName, {
-            kind: def.kind,
-            name: typeName,
-            description: def.description?.value,
-            fields: def.fields || [],
-            interfaces: def.interfaces || [],
-            directives: def.directives || [],
-          });
-        }
-        if (typeName === "Query") rootTypes.query = typeName;
-        if (typeName === "Mutation") rootTypes.mutation = typeName;
-      } else if (def.kind === "EnumTypeDefinition") {
-        const enumName = def.name?.value;
-        if (enumName) {
-          typeRegistry.set(enumName, {
-            kind: "EnumTypeDefinition",
-            name: enumName,
-            description: def.description?.value,
-            enumValues: def.values || [],
-            directives: def.directives || [],
-          });
-        }
-      } else if (def.kind === "UnionTypeDefinition") {
-        const unionName = def.name?.value;
-        if (unionName) {
-          typeRegistry.set(unionName, {
-            kind: "UnionTypeDefinition",
-            name: unionName,
-            description: def.description?.value,
-            types: def.types || [],
-            directives: def.directives || [],
-          });
-        }
-      } else if (def.kind === "ScalarTypeDefinition") {
-        const scalarName = def.name?.value;
-        if (
-          scalarName &&
-          !["String", "Int", "Float", "Boolean", "ID"].includes(scalarName)
-        ) {
-          typeRegistry.set(scalarName, {
-            kind: "ScalarTypeDefinition",
-            name: scalarName,
-            description: def.description?.value,
-            directives: def.directives || [],
-          });
-        }
-      }
-    }
-
-    // Determine root type: prefer the type with most fields that's not Query/Mutation
-    let rootTypeName = "Root";
-    let maxFields = 0;
-    for (const [typeName, typeDef] of typeRegistry.entries()) {
-      const fieldCount = (typeDef.fields || []).length;
-      if (
-        fieldCount > maxFields &&
-        (typeDef.kind === "ObjectTypeDefinition" ||
-          typeDef.kind === "InterfaceTypeDefinition")
-      ) {
-        maxFields = fieldCount;
-        rootTypeName = typeName;
-      }
-    }
-
-    // Build schema with root type at top level and other types in $defs
-    const rootTypeDef = typeRegistry.get(rootTypeName);
-    const rootSchema = rootTypeDef
-      ? convertGraphQLTypeToSchema(rootTypeDef, typeRegistry, normalized)
-      : {};
-
-    // Build definitions for referenced types
-    const definitions: Record<string, JsonSchema> = {};
-    for (const [typeName, typeDef] of typeRegistry.entries()) {
-      if (typeName !== rootTypeName) {
-        definitions[typeName] = convertGraphQLTypeToSchema(
-          typeDef,
-          typeRegistry,
-          normalized,
-        );
-      }
-    }
-
-    // Create root schema with root type properties at top level
-    const schema: JsonSchema = {
-      ...rootSchema,
-      $schema: "https://json-schema.org/draft/2020-12/schema",
-    };
-
-    // Only include $defs if there are referenced types
-    if (Object.keys(definitions).length > 0) {
-      schema.$defs = definitions;
-    }
-
-    return JSON.stringify(schema, null, 2);
+    doc = parse(graphqlSdl);
   } catch {
-    // Fallback to simple parsing if AST parsing fails
     return fallbackGraphqlToJsonSchema(graphqlSdl, normalized);
   }
+
+  // Build type registry from definitions
+  const typeRegistry = new Map<string, GraphQLTypeDefinition>();
+  const rootTypes = {
+    query: null as string | null,
+    mutation: null as string | null,
+  };
+
+  // SDL extension definitions (`extend type Foo { ... }`) carry no kind of
+  // their own; map each to the definition kind it extends so their members
+  // can be merged into the base type.
+  const extensionBaseKind: Record<string, string> = {
+    ObjectTypeExtension: "ObjectTypeDefinition",
+    InterfaceTypeExtension: "InterfaceTypeDefinition",
+    InputObjectTypeExtension: "InputObjectTypeDefinition",
+    EnumTypeExtension: "EnumTypeDefinition",
+    UnionTypeExtension: "UnionTypeDefinition",
+    ScalarTypeExtension: "ScalarTypeDefinition",
+  };
+
+  // Structural view of the type-system definition nodes the registry cares
+  // about. `DefinitionNode` is a wide union whose members (including `name`)
+  // differ per kind, and the extension kinds share no common interface, so the
+  // members that apply to a given kind are read through this view instead of
+  // re-spelling the whole union.
+  interface TypeSystemNode {
+    kind: string;
+    name?: { value: string };
+    description?: { value: string };
+    fields?: readonly any[];
+    values?: readonly any[];
+    types?: readonly any[];
+    interfaces?: readonly any[];
+    directives?: readonly any[];
+  }
+
+  // Register a definition, merging into any entry an earlier `extend` already
+  // created. SDL allows `extend type Foo` to appear before `type Foo`, and in
+  // that order the extension's members must not be discarded when the base
+  // finally arrives; the base also clears the `extended` marker, because a
+  // type defined in this document is not an extension-only declaration.
+  const registerType = (typeName: string, entry: GraphQLTypeDefinition) => {
+    const existing = typeRegistry.get(typeName);
+    if (!existing) {
+      typeRegistry.set(typeName, entry);
+      return;
+    }
+    typeRegistry.set(typeName, {
+      ...entry,
+      fields: [...(entry.fields || []), ...(existing.fields || [])],
+      enumValues: [...(entry.enumValues || []), ...(existing.enumValues || [])],
+      types: [...(entry.types || []), ...(existing.types || [])],
+      interfaces: [...(entry.interfaces || []), ...(existing.interfaces || [])],
+      directives: [...(entry.directives || []), ...(existing.directives || [])],
+      extended: false,
+    });
+  };
+
+  for (const definition of doc.definitions) {
+    const def = definition as unknown as TypeSystemNode;
+    const typeName = def.name?.value;
+
+    if (extensionBaseKind[def.kind]) {
+      if (!typeName) continue;
+      const base = typeRegistry.get(typeName);
+      if (base) {
+        // The base type is declared in this document: merge the extension's
+        // members into it so nothing is lost.
+        base.fields = [...(base.fields || []), ...(def.fields || [])];
+        base.enumValues = [...(base.enumValues || []), ...(def.values || [])];
+        base.types = [...(base.types || []), ...(def.types || [])];
+        base.interfaces = [
+          ...(base.interfaces || []),
+          ...(def.interfaces || []),
+        ];
+        base.directives = [
+          ...(base.directives || []),
+          ...(def.directives || []),
+        ];
+      } else {
+        // Federation style: the base lives in another subgraph, so this
+        // extension *is* the definition we have. Register it as the extended
+        // kind so `renderObject` emits it back as `extend type`.
+        typeRegistry.set(typeName, {
+          kind: extensionBaseKind[def.kind],
+          name: typeName,
+          description: def.description?.value,
+          fields: def.fields || [],
+          enumValues: def.values || [],
+          types: def.types || [],
+          interfaces: def.interfaces || [],
+          directives: def.directives || [],
+          extended: true,
+        });
+      }
+      continue;
+    }
+
+    if (
+      def.kind === "ObjectTypeDefinition" ||
+      def.kind === "InterfaceTypeDefinition"
+    ) {
+      if (typeName && typeName !== "Query" && typeName !== "Mutation") {
+        registerType(typeName, {
+          kind: def.kind,
+          name: typeName,
+          description: def.description?.value,
+          fields: def.fields || [],
+          interfaces: def.interfaces || [],
+          directives: def.directives || [],
+        });
+      }
+      if (typeName === "Query") rootTypes.query = typeName;
+      if (typeName === "Mutation") rootTypes.mutation = typeName;
+    } else if (def.kind === "InputObjectTypeDefinition") {
+      // Input object types were previously dropped entirely, so a document
+      // with `input UserFilter { name: String }` produced an empty `$defs`.
+      if (typeName) {
+        registerType(typeName, {
+          kind: "InputObjectTypeDefinition",
+          name: typeName,
+          description: def.description?.value,
+          fields: def.fields || [],
+          directives: def.directives || [],
+        });
+      }
+    } else if (def.kind === "EnumTypeDefinition") {
+      if (typeName) {
+        registerType(typeName, {
+          kind: "EnumTypeDefinition",
+          name: typeName,
+          description: def.description?.value,
+          enumValues: def.values || [],
+          directives: def.directives || [],
+        });
+      }
+    } else if (def.kind === "UnionTypeDefinition") {
+      if (typeName) {
+        registerType(typeName, {
+          kind: "UnionTypeDefinition",
+          name: typeName,
+          description: def.description?.value,
+          types: def.types || [],
+          directives: def.directives || [],
+        });
+      }
+    } else if (def.kind === "ScalarTypeDefinition") {
+      if (
+        typeName &&
+        !["String", "Int", "Float", "Boolean", "ID"].includes(typeName)
+      ) {
+        registerType(typeName, {
+          kind: "ScalarTypeDefinition",
+          name: typeName,
+          description: def.description?.value,
+          directives: def.directives || [],
+        });
+      }
+    }
+  }
+
+  // Determine root type: prefer the type with most fields that's not
+  // Query/Mutation. Input objects are argument shapes rather than data types,
+  // so they are not eligible to become the root.
+  let rootTypeName = "Root";
+  let maxFields = 0;
+  for (const [typeName, typeDef] of typeRegistry.entries()) {
+    const fieldCount = (typeDef.fields || []).length;
+    if (
+      fieldCount > maxFields &&
+      (typeDef.kind === "ObjectTypeDefinition" ||
+        typeDef.kind === "InterfaceTypeDefinition")
+    ) {
+      maxFields = fieldCount;
+      rootTypeName = typeName;
+    }
+  }
+
+  // Build schema with root type at top level and other types in $defs
+  const rootTypeDef = typeRegistry.get(rootTypeName);
+  const rootSchema = rootTypeDef
+    ? convertGraphQLTypeToSchema(rootTypeDef, typeRegistry, normalized)
+    : {};
+
+  // Build definitions for referenced types
+  const definitions: Record<string, JsonSchema> = {};
+  for (const [typeName, typeDef] of typeRegistry.entries()) {
+    if (typeName !== rootTypeName) {
+      definitions[typeName] = convertGraphQLTypeToSchema(
+        typeDef,
+        typeRegistry,
+        normalized,
+      );
+    }
+  }
+
+  // Create root schema with root type properties at top level
+  const schema: JsonSchema = {
+    ...rootSchema,
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+  };
+
+  // Only include $defs if there are referenced types
+  if (Object.keys(definitions).length > 0) {
+    schema.$defs = definitions;
+  }
+
+  return JSON.stringify(schema, null, 2);
 }
 
 interface GraphQLTypeDefinition {
@@ -418,6 +571,11 @@ interface GraphQLTypeDefinition {
   types?: readonly any[];
   interfaces?: readonly any[];
   directives?: readonly any[];
+  /**
+   * Set when the entry came from an `extend <kind>` definition that had no
+   * base in the same document, so the marker survives the round trip.
+   */
+  extended?: boolean;
 }
 
 function convertGraphQLTypeToSchema(
@@ -434,6 +592,16 @@ function convertGraphQLTypeToSchema(
   }
 
   schema["x-graphql-type"] = typeDef.name;
+
+  // `renderObject` reads these two markers, so writing them here is what lets
+  // an `input` definition and an un-based `extend type` survive the round trip
+  // instead of coming back as a plain object type.
+  if (typeDef.kind === "InputObjectTypeDefinition") {
+    schema["x-graphql-type-kind"] = "INPUT_OBJECT";
+  }
+  if (typeDef.extended) {
+    schema["x-graphql-federation-extends"] = true;
+  }
 
   if (typeDef.directives && typeDef.directives.length > 0) {
     schema["x-graphql-directives"] = typeDef.directives.map((d: any) =>
@@ -463,7 +631,9 @@ function convertGraphQLTypeToSchema(
     return schema;
   }
 
-  // Object type
+  // Object, interface and input-object types all expose a field list, so they
+  // share the properties/required rendering below. Input objects keep their
+  // kind through the `x-graphql-type-kind` marker set above.
   schema.properties = {};
   const required: string[] = [];
 
@@ -691,6 +861,153 @@ function convertTypeDefinition(
   context.generatedTypes.add(typeName);
 }
 
+/**
+ * Enum member resolution.
+ *
+ * These helpers mirror `resolve_enum_members` and its friends in
+ * `converters/rust/src/json_to_graphql.rs` byte-for-byte; the two engines are
+ * expected to emit identical enum SDL. See the Rust module documentation for
+ * the shared policy statement.
+ */
+interface EnumMember {
+  name: string;
+  description?: string;
+}
+
+/** Replace every character that is not legal in a GraphQL Name with `_`. */
+function sanitizeGraphqlNameChars(value: string): string {
+  return value.replace(/[^_0-9A-Za-z]/g, "_");
+}
+
+/** Sanitize an enum value into a valid GraphQL enum value name. */
+function sanitizeEnumValue(value: string): string {
+  return sanitizeGraphqlNameChars(value).toUpperCase();
+}
+
+/** Prefix a name that would start with a digit, which GraphQL forbids. */
+function prefixDigitLeadingName(name: string): string {
+  return /^[0-9]/.test(name) ? `V_${name}` : name;
+}
+
+/** Derive the member name from an explicitly provided `name` (never uppercased). */
+function enumMemberNameFromExplicitName(name: string): string | null {
+  const sanitized = sanitizeGraphqlNameChars(name);
+  if (!sanitized) return null;
+  return prefixDigitLeadingName(sanitized);
+}
+
+/** Render a JSON number without exponential notation. */
+function renderJsonNumberCompact(value: number): string {
+  return expandExponential(String(value));
+}
+
+/**
+ * Derive the member name from the member's *value*.
+ *
+ * Strings are sanitized and uppercased, numbers get a `V_` prefix
+ * (`0` → `V_0`, `-1` → `V_MINUS_1`, `1.5` → `V_1_5`), booleans become
+ * `TRUE`/`FALSE`, and `null`/objects/arrays have no GraphQL spelling.
+ * A value that is *present but falsy* (`0`, `false`, `""`) is never dropped.
+ */
+function enumMemberNameFromValue(value: unknown): string | null {
+  if (typeof value === "string") {
+    const sanitized = sanitizeEnumValue(value);
+    if (!sanitized) return null;
+    return prefixDigitLeadingName(sanitized);
+  }
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) return null;
+    const rendered = renderJsonNumberCompact(value)
+      .replace(/-/g, "MINUS_")
+      .replace(/\./g, "_");
+    return sanitizeGraphqlNameChars(`V_${rendered}`) || null;
+  }
+  if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
+  // `null`, objects and arrays have no GraphQL enum value spelling.
+  return null;
+}
+
+/** Derive the member from an entry of an enum *array*. */
+function enumMemberFromEntry(entry: unknown): EnumMember | null {
+  if (entry !== null && typeof entry === "object" && !Array.isArray(entry)) {
+    const obj = entry as Record<string, unknown>;
+    const description =
+      typeof obj.description === "string" ? obj.description : undefined;
+    if (typeof obj.name === "string") {
+      const name = enumMemberNameFromExplicitName(obj.name);
+      return name === null ? null : { name, description };
+    }
+    if (!("value" in obj)) return null;
+    const name = enumMemberNameFromValue(obj.value);
+    return name === null ? null : { name, description };
+  }
+  const name = enumMemberNameFromValue(entry);
+  return name === null ? null : { name };
+}
+
+/** Derive the member from an entry of an enum *object* (a member → config map). */
+function enumMemberFromMapEntry(
+  key: string,
+  config: unknown,
+): EnumMember | null {
+  if (config !== null && typeof config === "object" && !Array.isArray(config)) {
+    const obj = config as Record<string, unknown>;
+    const description =
+      typeof obj.description === "string" ? obj.description : undefined;
+    let name: string | null;
+    if (typeof obj.name === "string") {
+      name = enumMemberNameFromExplicitName(obj.name);
+    } else if ("value" in obj) {
+      name = enumMemberNameFromValue(obj.value);
+    } else {
+      name = enumMemberNameFromExplicitName(key);
+    }
+    return name === null ? null : { name, description };
+  }
+  if (typeof config === "string") {
+    const name = enumMemberNameFromExplicitName(config);
+    return name === null ? null : { name };
+  }
+  const name = enumMemberNameFromExplicitName(key);
+  return name === null ? null : { name };
+}
+
+/**
+ * Resolve the enum members declared by a schema object.
+ *
+ * Lookup order (shared with Rust): `x-graphql-enum.values` → `values` → `enum`.
+ * Returns `null` when the schema declares no enum values at all, which the
+ * type-definition path reports as an error and the registry path skips.
+ */
+function resolveEnumMembers(schema: JsonSchema): EnumMember[] | null {
+  const candidates: unknown[] = [
+    (schema["x-graphql-enum"] as Record<string, unknown> | undefined)?.values,
+    (schema as Record<string, unknown>).values,
+    schema.enum,
+  ];
+  const source = candidates.find(
+    (value) =>
+      Array.isArray(value) || (value !== null && typeof value === "object"),
+  );
+  if (source === undefined) return null;
+
+  const members: EnumMember[] = [];
+  if (Array.isArray(source)) {
+    for (const item of source) {
+      const member = enumMemberFromEntry(item);
+      if (member) members.push(member);
+    }
+    return members;
+  }
+  for (const [key, config] of Object.entries(
+    source as Record<string, unknown>,
+  )) {
+    const member = enumMemberFromMapEntry(key, config);
+    if (member) members.push(member);
+  }
+  return members;
+}
+
 function renderEnum(
   typeName: string,
   schema: JsonSchema,
@@ -702,39 +1019,20 @@ function renderEnum(
   }
 
   lines.push(`enum ${typeName}${formatDirectives(schema, options)} {`);
-  let values: any[] = [];
-  const enumConfig = schema["x-graphql-enum"];
 
-  if (enumConfig?.values) {
-    if (Array.isArray(enumConfig.values)) {
-      values = enumConfig.values;
-    } else if (typeof enumConfig.values === "object") {
-      values = Object.entries(enumConfig.values).map(([k, v]) => {
-        if (typeof v === "string") {
-          return { name: v, value: k };
-        }
-        return { value: k, ...(v as any) };
-      });
-    }
-  } else {
-    values = schema.enum ?? [];
+  const members = resolveEnumMembers(schema);
+  if (members === null) {
+    throw new ConversionError(
+      "enum type must have 'enum' field",
+      "INVALID_TYPE",
+    );
   }
 
-  for (const raw of values) {
-    if (typeof raw === "object" && raw !== null) {
-      const valName = raw.name ?? raw.value;
-      if (!valName) continue;
-      if (raw.description && options.includeDescriptions) {
-        lines.push(`  ${formatDescription(raw.description, options).trim()}`);
-      }
-      lines.push(`  ${valName}`);
-    } else {
-      lines.push(
-        `  ${String(raw)
-          .replace(/[^_a-zA-Z0-9]/g, "_")
-          .toUpperCase()}`,
-      );
+  for (const member of members) {
+    if (member.description && options.includeDescriptions) {
+      lines.push(`  ${formatDescription(member.description, options).trim()}`);
     }
+    lines.push(`  ${member.name}`);
   }
   lines.push("}\n");
   return lines.join("\n");
@@ -795,7 +1093,7 @@ function renderObject(
   const properties = schema.properties ?? {};
   const propEntries = options.preserveFieldOrder
     ? Object.entries(properties)
-    : Object.entries(properties).sort(([a], [b]) => a.localeCompare(b));
+    : Object.entries(properties).sort(([a], [b]) => compareCodeUnits(a, b));
 
   const required = new Set(schema.required ?? []);
 
@@ -823,10 +1121,13 @@ function renderObject(
 
   const implementsList = collectInterfaces(schema, context);
   const typeKind = (schema["x-graphql-type-kind"] || "").toUpperCase();
-  const isInterface =
-    typeKind === "INTERFACE" || schema["x-graphql-type"] === "interface";
   const isExtend = schema["x-graphql-federation-extends"] === true;
-  const typeKeyword = isInterface ? "interface" : "type";
+  const typeKeyword =
+    typeKind === "INTERFACE" || schema["x-graphql-type"] === "interface"
+      ? "interface"
+      : typeKind === "INPUT_OBJECT"
+        ? "input"
+        : "type";
   const keyword = isExtend ? `extend ${typeKeyword}` : typeKeyword;
   const header = [
     keyword,
@@ -871,6 +1172,13 @@ function convertField(
 
   // Skip field if x-graphql-skip is true
   if (schema["x-graphql-skip"] === true) {
+    return null;
+  }
+
+  // `excludePatterns` applies to field names as well as type names. Checked
+  // against the sanitized name so a pattern sees what the SDL will contain,
+  // mirroring the Rust engine's `convert_field`.
+  if (shouldExcludeField(safeFieldName, options)) {
     return null;
   }
 
@@ -1203,7 +1511,7 @@ function resolveRef(
     }
 
     // Try to get property with case-insensitive fallback
-    let next = tryGetProperty(current, part);
+    const next = tryGetProperty(current, part);
 
     current = next;
 
@@ -1276,78 +1584,67 @@ function emitCustomEnums(schema: JsonSchema, context: ConversionContext) {
     // Registry keys are referenced verbatim by `x-graphql-field-type`, so
     // emit them verbatim (no case transformation) to keep references valid.
     if (context.generatedTypes.has(enumName)) continue;
-    // renderEnum reads values from `x-graphql-enum`; wrap the registry entry
-    // so both `{ values: [...] }` and explicit `x-graphql-enum` shapes work.
-    const entry: JsonSchema = {
-      ...def,
-      "x-graphql-enum":
-        (def as Record<string, any>)["x-graphql-enum"] ?? (def as any),
-    };
-    const rendered = renderEnum(enumName, entry, context.options);
-    if (rendered) {
-      context.output.push(rendered);
-      context.generatedTypes.add(enumName);
+
+    // Registry entries declare members through their own `values`/`enum` keys
+    // or a nested `x-graphql-enum`. `resolveEnumMembers` already reads all
+    // three sources in the shared order, so the entry no longer has to be
+    // wrapped into an artificial `x-graphql-enum` shape.
+    const members = resolveEnumMembers(def);
+    // Unlike the type-definition path, a registry entry that resolves to no
+    // members is skipped rather than reported, mirroring Rust's
+    // `emit_custom_enums` (`if members.is_empty() { continue; }`).
+    if (!members || members.length === 0) continue;
+
+    const lines: string[] = [];
+    if (context.options.includeDescriptions && def.description) {
+      lines.push(formatDescription(def.description, context.options));
     }
-  }
-}
-
-function emitOperations(schema: JsonSchema, context: ConversionContext) {
-  const ops = schema["x-graphql-operations"];
-  if (!ops) return;
-
-  if (ops.queries && shouldExcludeType("Query", context.options)) {
-    // Skip if filtered
-  } else if (ops.queries) {
-    const lines = ["type Query {"];
-    for (const [name, def] of Object.entries(ops.queries)) {
-      if (def.description && context.options.includeDescriptions) {
+    // NOTE: the Rust registry path emits `enum <Name> {` without directives;
+    // collecting them there would mean extracting the large inline federation
+    // directive block out of `convert_type_definition`. Both engines agree
+    // whenever a registry entry carries no `x-graphql-directives`.
+    lines.push(`enum ${enumName}${formatDirectives(def, context.options)} {`);
+    for (const member of members) {
+      if (member.description && context.options.includeDescriptions) {
         lines.push(
-          `  ${formatDescription(def.description, context.options).trim()}`,
+          `  ${formatDescription(member.description, context.options).trim()}`,
         );
       }
-      const args = formatOperationArgs(def.args);
-      const resultType = def.type ?? "String";
-      lines.push(`  ${name}${args}: ${resultType}`);
+      lines.push(`  ${member.name}`);
     }
     lines.push("}\n");
     context.output.push(lines.join("\n"));
-  }
-
-  if (ops.mutations && shouldExcludeType("Mutation", context.options)) {
-    return;
-  } else if (ops.mutations) {
-    const lines = ["type Mutation {"];
-    for (const [name, def] of Object.entries(ops.mutations)) {
-      if (def.description && context.options.includeDescriptions) {
-        lines.push(
-          `  ${formatDescription(def.description, context.options).trim()}`,
-        );
-      }
-      const args = formatOperationArgs(def.args);
-      const resultType = def.type ?? "String";
-      lines.push(`  ${name}${args}: ${resultType}`);
-    }
-    lines.push("}\n");
-    context.output.push(lines.join("\n"));
+    context.generatedTypes.add(enumName);
   }
 }
 
-function escapeRegExp(pattern: string): string {
-  if (typeof pattern !== "string") {
-    return "";
+/**
+ * Compile the caller's `excludePatterns` entries into regular expressions.
+ *
+ * Patterns are used exactly as written: they are *documented* regexes (see
+ * `generated/types.ts`: "List of regex patterns to exclude fields or types"),
+ * so they must not be rewritten into literals. A pattern that is not a valid
+ * regular expression is skipped rather than throwing, which mirrors the Rust
+ * engine's `is_excluded` (`json_to_graphql.rs`), where `Regex::new(pattern)`
+ * failures are swallowed with `if let Ok(re)`.
+ *
+ * The previous implementation escaped any pattern containing two or more
+ * `*`/`+` characters, which silently changed the meaning of valid regexes
+ * (`.*Filter.*Thing` stopped matching) while still passing malformed patterns
+ * such as `[a-` straight to `new RegExp`, where they threw a raw
+ * `SyntaxError` out of `jsonSchemaToGraphQL`.
+ */
+function compileExcludePatterns(patterns: string[]): RegExp[] {
+  const compiled: RegExp[] = [];
+  for (const pattern of patterns) {
+    if (typeof pattern !== "string") continue;
+    try {
+      compiled.push(new RegExp(pattern));
+    } catch {
+      // Invalid regex: ignored, matching the Rust engine's behaviour.
+    }
   }
-  // Allow safe regex characters but prevent ReDoS / catastrophic backtracking.
-  // If the pattern has nested quantifiers or multiple wildcards, escape it.
-  const isSafe =
-    /^[a-zA-Z0-9_*?|\-^$().+[\]]+$/.test(pattern) &&
-    !/(\*|\+){2,}/.test(pattern) &&
-    !/(\+|\*).*(?:\+|\*)/.test(pattern);
-
-  if (isSafe) {
-    return pattern;
-  }
-  // Escape all metacharacters if it contains potentially unsafe constructs
-  return pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return compiled;
 }
 
 // --- Helpers -------------------------------------------------------------------
@@ -1380,9 +1677,7 @@ function normalizeOptions(
     ),
   );
   const excludePatterns = Array.from(new Set(options.excludePatterns ?? []));
-  const excludeRegexes = excludePatterns.map(
-    (pattern) => new RegExp(escapeRegExp(pattern)),
-  );
+  const excludeRegexes = compileExcludePatterns(excludePatterns);
 
   const descriptionBlockThreshold = options.descriptionBlockThreshold ?? 80;
   const emitEmptyTypes = options.emitEmptyTypes ?? false;
@@ -1880,11 +2175,20 @@ function formatDescription(
   const shouldBlock =
     description.includes("\n") || description.length >= BLOCK_THRESHOLD;
   if (shouldBlock) {
-    // Escape backslashes first, then triple-quote sequences
-    const escaped = description.replace(/\\/g, "\\\\").replace(/"""/g, '\\"""');
-    return `"""${escaped}"""`;
+    // Delegate the escaping to graphql-js, which implements the block-string
+    // grammar: only `\"""` is an escape, so backslashes must *not* be doubled
+    // (doing so changes the value that parses back), and a value whose tail
+    // would merge with the closing delimiter is emitted in the multi-line form
+    // instead. Output is byte-identical to a hand-rolled escaper, and using
+    // the same library that parses the SDL keeps the two in lockstep.
+    return print({
+      kind: Kind.STRING,
+      value: description,
+      block: true,
+    } as unknown as ASTNode);
   }
-  // Escape backslashes first, then quotes
+  // An inline string *does* treat `\` as an escape introducer, so backslashes
+  // are escaped first and then the quotes.
   const escaped = description.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
   return `"${escaped}"`;
 }
@@ -1908,30 +2212,14 @@ function formatArgs(schema: JsonSchema): string {
         ? def["x-graphql-type"]
         : undefined);
     const argType = configuredType ?? "String";
+    // Serialized as a GraphQL literal, not JSON: `JSON.stringify` quotes
+    // object keys, which GraphQL input-object literals reject.
     const defaultValue =
-      def.default !== undefined ? ` = ${JSON.stringify(def.default)}` : "";
+      def.default !== undefined ? ` = ${formatGraphQLValue(def.default)}` : "";
     return `${name}: ${argType}${defaultValue}`;
   });
 
   return entries.length ? `(${entries.join(", ")})` : "";
-}
-
-function formatOperationArgs(
-  args?: Record<string, GraphQLOperationArg>,
-): string {
-  if (!args) return "";
-  const rendered = Object.entries(args).map(([name, def]) => {
-    const configuredType =
-      def.type ??
-      (typeof def["x-graphql-type"] === "string"
-        ? def["x-graphql-type"]
-        : undefined);
-    const type = configuredType ?? "String";
-    const defaultValue =
-      def.default !== undefined ? ` = ${JSON.stringify(def.default)}` : "";
-    return `${name}: ${type}${defaultValue}`;
-  });
-  return rendered.length ? `(${rendered.join(", ")})` : "";
 }
 
 // --- GraphQL -> JSON helpers ---------------------------------------------------

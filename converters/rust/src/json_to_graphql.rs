@@ -1,6 +1,40 @@
 //! JSON Schema to GraphQL SDL conversion
+//!
+//! # Enum member policy
+//!
+//! The Rust converter and the Node converter share one policy for turning a
+//! JSON Schema enum declaration into GraphQL enum members. It is implemented
+//! by [`resolve_enum_members`] and the helpers around it:
+//!
+//! **Lookup order** (both the type-definition branch and the root-level
+//! `x-graphql-enums` registry):
+//!
+//! 1. `x-graphql-enum.values`
+//! 2. `values`
+//! 3. `enum`
+//!
+//! `x-graphql-enum.values` may be an array of members or an object that maps
+//! a member to its configuration.
+//!
+//! **Member names**
+//!
+//! * an explicit `name` is honoured as written — only sanitized (characters
+//!   outside `[_0-9A-Za-z]` become `_`, a leading digit is prefixed with
+//!   `V_`), never uppercased;
+//! * otherwise the name is derived from the member's *value*:
+//!   strings are sanitized and uppercased (`low_value` → `LOW_VALUE`),
+//!   numbers are prefixed with `V_` (`0` → `V_0`, `-1` → `V_MINUS_1`,
+//!   `1.5` → `V_1_5`), booleans become `TRUE` / `FALSE`;
+//! * `null`, objects and arrays have no GraphQL spelling and are skipped;
+//! * a value that is *present but falsy* (`0`, `false`, `""`) is never
+//!   dropped.
+//!
+//! For the object (map) form the member name is the map key, unless the
+//! configuration object carries an explicit `name` or a `value`.
 
-use crate::case_conversion::{camel_to_snake, snake_to_camel};
+use crate::case_conversion::{
+    camel_to_snake, sanitize_field_name, sanitize_type_name, snake_to_camel,
+};
 use crate::error::{ConversionError, Result};
 use crate::types::{ConversionOptions, NamingConvention};
 use serde_json::Value as JsonValue;
@@ -29,10 +63,37 @@ fn should_include_type(type_name: &str, options: &ConversionOptions) -> bool {
     !is_excluded(type_name, &options.exclude_patterns)
 }
 
-/// Sanitize an enum value into a valid GraphQL enum value name.
-/// Mirrors the Node converter: replace non-`[_a-zA-Z0-9]` with `_`, then
-/// uppercase.
-fn sanitize_enum_value(value: &str) -> String {
+/// Whether a JSON value is "truthy" in the JavaScript sense.
+///
+/// The Node converter decides whether a schema declares an enum with
+/// `schema["x-graphql-enum"] || schema.enum`, so the Rust converter has to
+/// agree on which values count as present.
+fn is_json_truthy(value: &JsonValue) -> bool {
+    match value {
+        JsonValue::Null => false,
+        JsonValue::Bool(b) => *b,
+        JsonValue::Number(n) => n.as_f64().map(|f| f != 0.0 && !f.is_nan()).unwrap_or(true),
+        JsonValue::String(s) => !s.is_empty(),
+        // Arrays and objects are always truthy in JavaScript.
+        JsonValue::Array(_) | JsonValue::Object(_) => true,
+    }
+}
+
+/// A single enum member resolved from a JSON Schema enum declaration.
+struct EnumMember {
+    /// The GraphQL enum value name. Always a legal GraphQL Name
+    /// (`[_A-Za-z][_0-9A-Za-z]*`).
+    name: String,
+    /// Optional description of the member.
+    description: Option<String>,
+}
+
+/// Replace every character that is not legal in a GraphQL Name with `_`.
+///
+/// GraphQL Names match `[_A-Za-z][_0-9A-Za-z]*`. This helper only sanitizes
+/// the *body* of a name; a leading digit is fixed separately by
+/// [`prefix_digit_leading_name`].
+fn sanitize_graphql_name_chars(value: &str) -> String {
     value
         .chars()
         .map(|c| {
@@ -43,7 +104,233 @@ fn sanitize_enum_value(value: &str) -> String {
             }
         })
         .collect::<String>()
-        .to_uppercase()
+}
+
+/// Sanitize an enum value into a valid GraphQL enum value name.
+/// Mirrors the Node converter: replace non-`[_a-zA-Z0-9]` with `_`, then
+/// uppercase.
+fn sanitize_enum_value(value: &str) -> String {
+    sanitize_graphql_name_chars(value).to_uppercase()
+}
+
+/// Prefix a name that would start with a digit, because a GraphQL Name may
+/// not start with a digit.
+fn prefix_digit_leading_name(name: &str) -> String {
+    if name.starts_with(|c: char| c.is_ascii_digit()) {
+        format!("V_{name}")
+    } else {
+        name.to_string()
+    }
+}
+
+/// Derive the enum member name from an explicitly provided `name`.
+///
+/// Explicit names are honoured **as written** (no case change — this matches
+/// the existing `x-graphql-enums` registry behaviour), but they are still
+/// sanitized so that the emitted SDL is valid:
+///
+/// * every character outside `[_0-9A-Za-z]` becomes `_`;
+/// * a name that would start with a digit is prefixed with `V_`;
+/// * an empty result means the member is dropped.
+fn enum_member_name_from_explicit_name(name: &str) -> Option<String> {
+    let sanitized = sanitize_graphql_name_chars(name);
+    if sanitized.is_empty() {
+        return None;
+    }
+    Some(prefix_digit_leading_name(&sanitized))
+}
+
+/// Derive the enum member name from the member's *value*.
+///
+/// * strings are sanitized and uppercased (`low_value` → `LOW_VALUE`);
+/// * numbers are prefixed with `V_` and rendered without a sign or decimal
+///   point (`0` → `V_0`, `-1` → `V_MINUS_1`, `1.5` → `V_1_5`);
+/// * booleans become `TRUE` / `FALSE`;
+/// * `null`, objects and arrays have no GraphQL spelling and are dropped.
+///
+/// A value that is *present but falsy* (`0`, `false`, `""`) is never dropped
+/// by a truthiness test — only `null`/objects/arrays and names that sanitize
+/// to the empty string are.
+fn enum_member_name_from_value(value: &JsonValue) -> Option<String> {
+    match value {
+        JsonValue::String(s) => {
+            let sanitized = sanitize_enum_value(s);
+            if sanitized.is_empty() {
+                return None;
+            }
+            Some(prefix_digit_leading_name(&sanitized))
+        }
+        JsonValue::Number(n) => {
+            let rendered = render_json_number_compact(n)
+                .replace('-', "MINUS_")
+                .replace('.', "_");
+            let name = sanitize_graphql_name_chars(&format!("V_{rendered}"));
+            if name.is_empty() {
+                None
+            } else {
+                Some(name)
+            }
+        }
+        JsonValue::Bool(b) => Some(if *b {
+            "TRUE".to_string()
+        } else {
+            "FALSE".to_string()
+        }),
+        // `null`, objects and arrays have no GraphQL enum value spelling.
+        _ => None,
+    }
+}
+
+/// Derive the enum member from an entry of an enum *array*.
+///
+/// An entry may be
+///
+/// * a plain value (string / number / boolean) — the name is derived from
+///   the value, see [`enum_member_name_from_value`];
+/// * an object with an explicit `name` — the name is honoured as written;
+/// * an object with a `value` — the name is derived from that value.
+fn enum_member_from_entry(entry: &JsonValue) -> Option<EnumMember> {
+    match entry {
+        JsonValue::Object(obj) => {
+            let description = obj
+                .get("description")
+                .and_then(|d| d.as_str())
+                .map(str::to_string);
+            match obj.get("name").and_then(|n| n.as_str()) {
+                Some(explicit) => Some(EnumMember {
+                    name: enum_member_name_from_explicit_name(explicit)?,
+                    description,
+                }),
+                None => {
+                    let value = obj.get("value")?;
+                    Some(EnumMember {
+                        name: enum_member_name_from_value(value)?,
+                        description,
+                    })
+                }
+            }
+        }
+        value => Some(EnumMember {
+            name: enum_member_name_from_value(value)?,
+            description: None,
+        }),
+    }
+}
+
+/// Derive the enum member from an entry of an enum *object* (a map of
+/// member → config).
+///
+/// The name is resolved in this order:
+///
+/// 1. an explicit `name` inside the config object wins;
+/// 2. otherwise a `value` inside the config object is used to *derive* the
+///    name (see [`enum_member_name_from_value`]) — this is what keeps a
+///    falsy-but-present value such as `0` from being dropped;
+/// 3. a plain string config *is* the member name;
+/// 4. otherwise the map key is the member name.
+///
+/// Every name that comes from an explicit source (1, 3 and 4) is honoured as
+/// written — only sanitized, never uppercased — which mirrors the Node
+/// converter, where object-form members are emitted verbatim.
+fn enum_member_from_map_entry(key: &str, config: &JsonValue) -> Option<EnumMember> {
+    match config {
+        JsonValue::Object(obj) => {
+            let description = obj
+                .get("description")
+                .and_then(|d| d.as_str())
+                .map(str::to_string);
+            let name = match obj.get("name").and_then(|n| n.as_str()) {
+                Some(explicit) => enum_member_name_from_explicit_name(explicit)?,
+                None => match obj.get("value") {
+                    Some(value) => enum_member_name_from_value(value)?,
+                    None => enum_member_name_from_explicit_name(key)?,
+                },
+            };
+            Some(EnumMember { name, description })
+        }
+        JsonValue::String(s) => Some(EnumMember {
+            name: enum_member_name_from_explicit_name(s)?,
+            description: None,
+        }),
+        _ => Some(EnumMember {
+            name: enum_member_name_from_explicit_name(key)?,
+            description: None,
+        }),
+    }
+}
+
+/// Collect the enum members declared by an enum *source* value.
+///
+/// The source is either an array of members or an object mapping a member
+/// name to a member configuration.
+fn enum_members_from_source(source: &JsonValue) -> Vec<EnumMember> {
+    let mut members = Vec::new();
+    match source {
+        JsonValue::Array(items) => {
+            for item in items {
+                if let Some(member) = enum_member_from_entry(item) {
+                    members.push(member);
+                }
+            }
+        }
+        JsonValue::Object(map) => {
+            for (key, config) in map {
+                if let Some(member) = enum_member_from_map_entry(key, config) {
+                    members.push(member);
+                }
+            }
+        }
+        _ => {}
+    }
+    members
+}
+
+/// Resolve the enum members declared by a schema object.
+///
+/// The lookup order is shared with the Node converter:
+///
+/// 1. `x-graphql-enum.values`
+/// 2. `values`
+/// 3. `enum`
+///
+/// `x-graphql-enum.values` may be an array (the members are the array
+/// entries) or an object (a map of member → config, where the key is the
+/// member name).
+///
+/// Returns `None` when the schema declares no enum values at all.
+fn resolve_enum_members(schema: &serde_json::Map<String, JsonValue>) -> Option<Vec<EnumMember>> {
+    let candidates = [
+        schema
+            .get("x-graphql-enum")
+            .and_then(|config| config.get("values")),
+        schema.get("values"),
+        schema.get("enum"),
+    ];
+    let source = candidates
+        .into_iter()
+        .flatten()
+        .find(|v| matches!(v, JsonValue::Array(_) | JsonValue::Object(_)))?;
+    Some(enum_members_from_source(source))
+}
+
+/// Render the members of an enum as SDL lines.
+fn format_enum_members(
+    members: &[EnumMember],
+    options: &crate::types::ConversionOptions,
+) -> String {
+    let mut output = String::new();
+    for member in members {
+        if let Some(description) = member.description.as_deref() {
+            if options.include_descriptions {
+                output.push_str(&format!(
+                    "  {}\n",
+                    format_description(description, options).trim()
+                ));
+            }
+        }
+        output.push_str(&format!("  {}\n", member.name));
+    }
+    output
 }
 
 /// Emit enum definitions from the root-level `x-graphql-enums` registry.
@@ -62,38 +349,12 @@ fn emit_custom_enums(root: &JsonValue, context: &mut ConversionContext) {
             continue;
         }
 
-        // Values: prefer x-graphql-enum.values, then the entry's own
+        // Values: `x-graphql-enum.values`, then the entry's own
         // `values`/`enum` (mirrors Node's renderEnum lookup order).
-        let values = def
-            .get("x-graphql-enum")
-            .and_then(|v| v.get("values"))
-            .or_else(|| def.get("values"))
-            .or_else(|| def.get("enum"));
-
-        let mut lines: Vec<String> = Vec::new();
-        let mut emitted = false;
-        if let Some(arr) = values.and_then(|v| v.as_array()) {
-            for value in arr {
-                if let Some(val_str) = value.as_str() {
-                    lines.push(format!("  {}\n", sanitize_enum_value(val_str)));
-                    emitted = true;
-                } else if let Some(val_name) = value.get("name").and_then(|n| n.as_str()) {
-                    lines.push(format!("  {}\n", val_name));
-                    emitted = true;
-                }
-            }
-        } else if let Some(map) = values.and_then(|v| v.as_object()) {
-            for (key, config) in map {
-                let name = if let Some(cfg) = config.as_object() {
-                    cfg.get("name").and_then(|n| n.as_str()).unwrap_or(key)
-                } else {
-                    config.as_str().unwrap_or(key)
-                };
-                lines.push(format!("  {}\n", name));
-                emitted = true;
-            }
-        }
-        if !emitted {
+        let Some(members) = resolve_enum_members(def) else {
+            continue;
+        };
+        if members.is_empty() {
             continue;
         }
 
@@ -104,8 +365,10 @@ fn emit_custom_enums(root: &JsonValue, context: &mut ConversionContext) {
                     .push(format_description(description, context.options));
             }
         }
-        context.output.push(format!("enum {} {{\n", enum_name));
-        context.output.extend(lines);
+        context.output.push(format!("enum {enum_name} {{\n"));
+        context
+            .output
+            .push(format_enum_members(&members, context.options));
         context.output.push("}\n\n".to_string());
         context.generated_types.insert(enum_name.clone());
     }
@@ -165,7 +428,7 @@ pub fn convert(schema: &JsonValue, options: &ConversionOptions) -> Result<String
                     let mut unique_type_name = type_name.clone();
                     let mut idx = 1;
                     while context.type_names.values().any(|v| v == &unique_type_name) {
-                        unique_type_name = format!("{}{}", type_name, idx);
+                        unique_type_name = format!("{type_name}{idx}");
                         idx += 1;
                     }
 
@@ -177,23 +440,18 @@ pub fn convert(schema: &JsonValue, options: &ConversionOptions) -> Result<String
                     // that references can be resolved deterministically.
                     context
                         .type_names
-                        .insert(format!("#/$defs/{}", def_key), unique_type_name.clone());
-                    context.type_names.insert(
-                        format!("#/definitions/{}", def_key),
-                        unique_type_name.clone(),
-                    );
+                        .insert(format!("#/$defs/{def_key}"), unique_type_name.clone());
+                    context
+                        .type_names
+                        .insert(format!("#/definitions/{def_key}"), unique_type_name.clone());
                 }
 
                 // Second pass: convert definitions
                 for (def_key, def_schema) in defs_obj {
                     let unique_type_name = context
                         .type_names
-                        .get(&format!("#/$defs/{}", def_key))
-                        .or_else(|| {
-                            context
-                                .type_names
-                                .get(&format!("#/definitions/{}", def_key))
-                        })
+                        .get(&format!("#/$defs/{def_key}"))
+                        .or_else(|| context.type_names.get(&format!("#/definitions/{def_key}")))
                         .cloned();
 
                     if let Some(name) = unique_type_name {
@@ -286,7 +544,7 @@ pub fn convert(schema: &JsonValue, options: &ConversionOptions) -> Result<String
         // Node implementation appends.
         context.output.push("# Implied Scalars\n".to_string());
         for scalar in scalars_to_emit {
-            context.output.push(format!("scalar {}\n", scalar));
+            context.output.push(format!("scalar {scalar}\n"));
         }
         context.output.push("\n".to_string());
     }
@@ -352,7 +610,7 @@ impl<'a> ConversionContext<'a> {
                             .and_then(|v| v.as_str())
                     })
             })
-            .map(|value| value.to_string())
+            .map(std::string::ToString::to_string)
             .or_else(|| {
                 extract_type_name_from_ref(
                     ref_path,
@@ -368,7 +626,7 @@ impl<'a> ConversionContext<'a> {
         let mut candidate = type_name.clone();
         let mut i = 1;
         while self.type_names.values().any(|v| v == &candidate) {
-            candidate = format!("{}{}", type_name, i);
+            candidate = format!("{type_name}{i}");
             i += 1;
         }
         self.type_names
@@ -390,8 +648,7 @@ impl<'a> ConversionContext<'a> {
         // Check for circular $ref
         if visited.contains(ref_path) {
             return Err(ConversionError::CircularReference(format!(
-                "Circular $ref detected: {}",
-                ref_path
+                "Circular $ref detected: {ref_path}"
             )));
         }
         visited.insert(ref_path.to_string());
@@ -449,8 +706,7 @@ impl<'a> ConversionContext<'a> {
         }
 
         Err(ConversionError::InvalidReference(format!(
-            "Property '{}' not found (tried: {}, {}, {})",
-            key, key, snake, camel
+            "Property '{key}' not found (tried: {key}, {snake}, {camel})"
         )))
     }
 
@@ -513,8 +769,7 @@ fn convert_type_definition(
     // Check for circular type resolution
     if context.building.contains(type_name) {
         return Err(ConversionError::CircularReference(format!(
-            "Circular type resolution detected for {}",
-            type_name
+            "Circular type resolution detected for {type_name}"
         )));
     }
 
@@ -526,7 +781,11 @@ fn convert_type_definition(
     })?;
 
     // Skip types marked with x-graphql-skip
-    if obj.get("x-graphql-skip").and_then(|v| v.as_bool()) == Some(true) {
+    if obj
+        .get("x-graphql-skip")
+        .and_then(serde_json::Value::as_bool)
+        == Some(true)
+    {
         context.building.remove(type_name);
         return Ok(());
     }
@@ -553,10 +812,23 @@ fn convert_type_definition(
         .or_else(|| obj.get("x-graphql-type-kind").and_then(|v| v.as_str()));
 
     // Check for "enum", "union", "interface" keywords
-    let kind_hint = explicit_kind.map(|s| s.to_lowercase()).unwrap_or_default();
+    let kind_hint = explicit_kind.map(str::to_lowercase).unwrap_or_default();
 
     // Fix 1: Check for INTERFACE (uppercase) as well as interface (lowercase)
-    let kind = if kind_hint == "enum" || obj.contains_key("enum") {
+    // An `x-graphql-enum` declaration also marks the type as an enum, even
+    // when it carries no `enum` array (mirrors the Node converter, which
+    // renders an enum whenever `schema["x-graphql-enum"]` is truthy).
+    // The `enum` key itself is checked for *truthiness* rather than for mere
+    // presence, because the Node converter evaluates `schema["x-graphql-enum"]
+    // || schema.enum` — an empty array is truthy in JavaScript, `null` and
+    // `""` are not.
+    let kind = if kind_hint == "enum"
+        || obj.get("enum").map(is_json_truthy).unwrap_or(false)
+        || obj
+            .get("x-graphql-enum")
+            .map(is_json_truthy)
+            .unwrap_or(false)
+    {
         "enum"
     } else if obj
         .get("x-graphql-scalar")
@@ -637,9 +909,9 @@ fn convert_type_definition(
     // @shareable
     if obj
         .get("x-graphql-federation-shareable")
-        .and_then(|v| v.as_bool())
+        .and_then(serde_json::Value::as_bool)
         == Some(true)
-        || fed.and_then(|f| f.get("shareable").and_then(|v| v.as_bool())) == Some(true)
+        || fed.and_then(|f| f.get("shareable").and_then(serde_json::Value::as_bool)) == Some(true)
     {
         directives_json.push(serde_json::json!({ "name": "shareable" }));
     }
@@ -647,9 +919,10 @@ fn convert_type_definition(
     // @inaccessible
     if obj
         .get("x-graphql-federation-inaccessible")
-        .and_then(|v| v.as_bool())
+        .and_then(serde_json::Value::as_bool)
         == Some(true)
-        || fed.and_then(|f| f.get("inaccessible").and_then(|v| v.as_bool())) == Some(true)
+        || fed.and_then(|f| f.get("inaccessible").and_then(serde_json::Value::as_bool))
+            == Some(true)
     {
         directives_json.push(serde_json::json!({ "name": "inaccessible" }));
     }
@@ -657,9 +930,9 @@ fn convert_type_definition(
     // @extends — check both flat key (canonical) and legacy nested path
     if obj
         .get("x-graphql-federation-extends")
-        .and_then(|v| v.as_bool())
+        .and_then(serde_json::Value::as_bool)
         == Some(true)
-        || fed.and_then(|f| f.get("extends").and_then(|v| v.as_bool())) == Some(true)
+        || fed.and_then(|f| f.get("extends").and_then(serde_json::Value::as_bool)) == Some(true)
     {
         directives_json.push(serde_json::json!({ "name": "extends" }));
     }
@@ -667,9 +940,12 @@ fn convert_type_definition(
     // @interfaceObject
     if obj
         .get("x-graphql-federation-interface-object")
-        .and_then(|v| v.as_bool())
+        .and_then(serde_json::Value::as_bool)
         == Some(true)
-        || fed.and_then(|f| f.get("interfaceObject").and_then(|v| v.as_bool())) == Some(true)
+        || fed.and_then(|f| {
+            f.get("interfaceObject")
+                .and_then(serde_json::Value::as_bool)
+        }) == Some(true)
     {
         directives_json.push(serde_json::json!({ "name": "interfaceObject" }));
     }
@@ -677,9 +953,10 @@ fn convert_type_definition(
     // @authenticated
     if obj
         .get("x-graphql-federation-authenticated")
-        .and_then(|v| v.as_bool())
+        .and_then(serde_json::Value::as_bool)
         == Some(true)
-        || fed.and_then(|f| f.get("authenticated").and_then(|v| v.as_bool())) == Some(true)
+        || fed.and_then(|f| f.get("authenticated").and_then(serde_json::Value::as_bool))
+            == Some(true)
     {
         directives_json.push(serde_json::json!({ "name": "authenticated" }));
     }
@@ -787,20 +1064,17 @@ fn convert_type_definition(
                     output.push_str(&format_description(description, context.options));
                 }
             }
-            output.push_str(&format!("enum {}{} {{\n", type_name, directives_str));
-            if let Some(enum_vals) = obj.get("enum").and_then(|v| v.as_array()) {
-                for value in enum_vals {
-                    if let Some(val_str) = value.as_str() {
-                        // Sanitize to valid GraphQL enum value names (parity
-                        // with the Node converter's renderEnum).
-                        output.push_str(&format!("  {}\n", sanitize_enum_value(val_str)));
-                    }
-                }
-            } else {
+            output.push_str(&format!("enum {type_name}{directives_str} {{\n"));
+            // Members may be declared through `x-graphql-enum.values`,
+            // `values` or `enum` (shared lookup order with the Node
+            // converter). Only a schema that declares no enum values at all
+            // is an error.
+            let Some(members) = resolve_enum_members(obj) else {
                 return Err(ConversionError::InvalidType(
                     "enum type must have 'enum' field".to_string(),
                 ));
-            }
+            };
+            output.push_str(&format_enum_members(&members, context.options));
             output.push_str("}\n\n");
         }
         "union" => {
@@ -814,7 +1088,7 @@ fn convert_type_definition(
                     output.push_str(&format_description(description, context.options));
                 }
             }
-            output.push_str(&format!("union {}{} = ", type_name, directives_str));
+            output.push_str(&format!("union {type_name}{directives_str} = "));
             let mut members = Vec::new();
 
             // Try explicit list first
@@ -860,7 +1134,7 @@ fn convert_type_definition(
                     output.push_str(&format_description(description, context.options));
                 }
             }
-            output.push_str(&format!("scalar {}{}\n\n", type_name, directives_str));
+            output.push_str(&format!("scalar {type_name}{directives_str}\n\n"));
         }
         _ => {
             // Object, Interface, Input
@@ -945,10 +1219,10 @@ fn convert_type_definition(
                         if !field_def.is_empty() {
                             let indented = field_def
                                 .lines()
-                                .map(|line| format!("  {}", line))
+                                .map(|line| format!("  {line}"))
                                 .collect::<Vec<_>>()
                                 .join("\n");
-                            field_lines.push(format!("{}\n", indented));
+                            field_lines.push(format!("{indented}\n"));
                         }
                     }
                 }
@@ -970,17 +1244,17 @@ fn convert_type_definition(
                 // Emit 'extend type/interface' when x-graphql-federation-extends is true
                 let is_extend = obj
                     .get("x-graphql-federation-extends")
-                    .and_then(|v| v.as_bool())
+                    .and_then(serde_json::Value::as_bool)
                     .unwrap_or(false)
                     || fed
-                        .and_then(|f| f.get("extends").and_then(|v| v.as_bool()))
+                        .and_then(|f| f.get("extends").and_then(serde_json::Value::as_bool))
                         .unwrap_or(false);
                 let keyword = if is_extend {
-                    format!("extend {}", kind)
+                    format!("extend {kind}")
                 } else {
                     kind.to_string()
                 };
-                output.push_str(&format!("{} {}", keyword, type_name));
+                output.push_str(&format!("{keyword} {type_name}"));
                 if !implements.is_empty() {
                     output.push_str(&format!(" implements {}", implements.join(" & ")));
                 }
@@ -1006,11 +1280,15 @@ fn convert_field(
     context: &mut ConversionContext,
 ) -> Result<String> {
     let obj = schema.as_object().ok_or_else(|| {
-        ConversionError::InvalidField(format!("field '{}' schema must be an object", field_name))
+        ConversionError::InvalidField(format!("field '{field_name}' schema must be an object"))
     })?;
 
     // Fix 3: Skip field if x-graphql-skip is true
-    if obj.get("x-graphql-skip").and_then(|v| v.as_bool()) == Some(true) {
+    if obj
+        .get("x-graphql-skip")
+        .and_then(serde_json::Value::as_bool)
+        == Some(true)
+    {
         return Ok(String::new());
     }
 
@@ -1037,7 +1315,7 @@ fn convert_field(
         .and_then(|x| x.get("fieldName"))
         .or_else(|| obj.get("x-graphql-field-name"))
         .and_then(|v| v.as_str())
-        .map(|s| s.to_string())
+        .map(std::string::ToString::to_string)
         .unwrap_or_else(|| sanitize_field_name(field_name, context.options.naming_convention));
 
     if is_excluded(&gql_field_name, &context.options.exclude_patterns) {
@@ -1058,8 +1336,10 @@ fn convert_field(
     // Fix 5: Check for explicit field nullability override
     let field_non_null = obj
         .get("x-graphql-field-non-null")
-        .and_then(|v| v.as_bool());
-    let field_nullable = obj.get("x-graphql-nullable").and_then(|v| v.as_bool());
+        .and_then(serde_json::Value::as_bool);
+    let field_nullable = obj
+        .get("x-graphql-nullable")
+        .and_then(serde_json::Value::as_bool);
 
     let mut effective_required = is_required;
     if let Some(non_null) = field_non_null {
@@ -1104,7 +1384,7 @@ fn convert_field(
         }
     }
 
-    output.push_str(&format!(": {}", field_type));
+    output.push_str(&format!(": {field_type}"));
 
     // Directives
     let mut directives_json: Vec<JsonValue> = x_graphql
@@ -1117,10 +1397,10 @@ fn convert_field(
     // Deprecation
     let is_deprecated = obj
         .get("deprecated")
-        .and_then(|v| v.as_bool())
+        .and_then(serde_json::Value::as_bool)
         .or_else(|| {
             obj.get("x-graphql-field-deprecated")
-                .and_then(|v| v.as_bool())
+                .and_then(serde_json::Value::as_bool)
         })
         .unwrap_or(false);
 
@@ -1157,27 +1437,29 @@ fn convert_field(
 
     if obj
         .get("x-graphql-federation-external")
-        .and_then(|v| v.as_bool())
+        .and_then(serde_json::Value::as_bool)
         == Some(true)
-        || fed.and_then(|f| f.get("external").and_then(|v| v.as_bool())) == Some(true)
+        || fed.and_then(|f| f.get("external").and_then(serde_json::Value::as_bool)) == Some(true)
     {
         directives_json.push(serde_json::json!({ "name": "external" }));
     }
 
     if obj
         .get("x-graphql-federation-authenticated")
-        .and_then(|v| v.as_bool())
+        .and_then(serde_json::Value::as_bool)
         == Some(true)
-        || fed.and_then(|f| f.get("authenticated").and_then(|v| v.as_bool())) == Some(true)
+        || fed.and_then(|f| f.get("authenticated").and_then(serde_json::Value::as_bool))
+            == Some(true)
     {
         directives_json.push(serde_json::json!({ "name": "authenticated" }));
     }
 
     if obj
         .get("x-graphql-federation-inaccessible")
-        .and_then(|v| v.as_bool())
+        .and_then(serde_json::Value::as_bool)
         == Some(true)
-        || fed.and_then(|f| f.get("inaccessible").and_then(|v| v.as_bool())) == Some(true)
+        || fed.and_then(|f| f.get("inaccessible").and_then(serde_json::Value::as_bool))
+            == Some(true)
     {
         directives_json.push(serde_json::json!({ "name": "inaccessible" }));
     }
@@ -1217,9 +1499,9 @@ fn convert_field(
 
     if obj
         .get("x-graphql-federation-shareable")
-        .and_then(|v| v.as_bool())
+        .and_then(serde_json::Value::as_bool)
         == Some(true)
-        || fed.and_then(|f| f.get("shareable").and_then(|v| v.as_bool())) == Some(true)
+        || fed.and_then(|f| f.get("shareable").and_then(serde_json::Value::as_bool)) == Some(true)
     {
         directives_json.push(serde_json::json!({ "name": "shareable" }));
     }
@@ -1317,7 +1599,7 @@ fn infer_graphql_type(
         if let Some(first) = items.first() {
             let t = infer_graphql_type(first, false, context, name_hint)?;
             return Ok(if is_required && !t.ends_with('!') {
-                format!("{}!", t)
+                format!("{t}!")
             } else {
                 t
             });
@@ -1337,7 +1619,8 @@ fn infer_graphql_type(
     let x_graphql = obj.get("x-graphql").and_then(|v| v.as_object());
 
     // Check for nullable override
-    let explicit_nullable = x_graphql.and_then(|x| x.get("nullable").and_then(|v| v.as_bool()));
+    let explicit_nullable =
+        x_graphql.and_then(|x| x.get("nullable").and_then(serde_json::Value::as_bool));
     let should_be_required = if let Some(nullable) = explicit_nullable {
         !nullable
     } else {
@@ -1347,7 +1630,7 @@ fn infer_graphql_type(
     // Helper to ensure we don't double-bang (e.g. "ID!!" -> "ID!")
     let finalize = move |t: String| {
         if should_be_required && !t.ends_with('!') {
-            format!("{}!", t)
+            format!("{t}!")
         } else {
             t
         }
@@ -1380,14 +1663,14 @@ fn infer_graphql_type(
         if is_array && !gql_type.starts_with('[') {
             let list_item_non_null = obj
                 .get("x-graphql-field-list-item-non-null")
-                .and_then(|v| v.as_bool())
+                .and_then(serde_json::Value::as_bool)
                 .unwrap_or(false);
             let inner = if list_item_non_null && !gql_type.ends_with("!") {
-                format!("{}!", gql_type)
+                format!("{gql_type}!")
             } else {
                 gql_type.to_string()
             };
-            return Ok(finalize(format!("[{}]", inner)));
+            return Ok(finalize(format!("[{inner}]")));
         }
         return Ok(finalize(gql_type.to_string()));
     }
@@ -1567,7 +1850,7 @@ fn infer_graphql_type(
     let mut schema_type: Option<String> = obj
         .get("type")
         .and_then(|v| v.as_str())
-        .map(|s| s.to_string());
+        .map(std::string::ToString::to_string);
 
     if let Some(type_array) = obj.get("type").and_then(|v| v.as_array()) {
         if type_array.len() > 1 {
@@ -1605,11 +1888,11 @@ fn infer_graphql_type(
                 // Fix 6: Check for x-graphql-field-list-item-non-null
                 let list_item_non_null = obj
                     .get("x-graphql-field-list-item-non-null")
-                    .and_then(|v| v.as_bool());
+                    .and_then(serde_json::Value::as_bool);
 
                 // Check for nullableItems override (legacy support)
-                let items_nullable =
-                    x_graphql.and_then(|x| x.get("nullableItems").and_then(|v| v.as_bool()));
+                let items_nullable = x_graphql
+                    .and_then(|x| x.get("nullableItems").and_then(serde_json::Value::as_bool));
 
                 let item_is_required = if let Some(non_null) = list_item_non_null {
                     non_null
@@ -1620,7 +1903,7 @@ fn infer_graphql_type(
                 };
 
                 let item_type = infer_graphql_type(items, item_is_required, context, name_hint)?;
-                format!("[{}]", item_type)
+                format!("[{item_type}]")
             } else {
                 json_scalar(context)
             }
@@ -1647,7 +1930,7 @@ fn infer_graphql_type(
                 while context.type_names.values().any(|v| v == &unique_name)
                     || context.generated_types.contains(&unique_name)
                 {
-                    unique_name = format!("{}{}", raw_name, idx);
+                    unique_name = format!("{raw_name}{idx}");
                     idx += 1;
                 }
 
@@ -1693,7 +1976,7 @@ fn format_field_arguments(args: &JsonValue, context: &mut ConversionContext) -> 
 
             if let Some(default) = arg_schema.get("default") {
                 output.push_str(" = ");
-                output.push_str(&format_value(default));
+                output.push_str(&format_graphql_value(default));
             }
         }
     } else if let Some(args_array) = args.as_array() {
@@ -1719,7 +2002,7 @@ fn format_field_arguments(args: &JsonValue, context: &mut ConversionContext) -> 
 
                 if let Some(default) = arg_obj.get("default") {
                     output.push_str(" = ");
-                    output.push_str(&format_value(default));
+                    output.push_str(&format_graphql_value(default));
                 }
             }
         }
@@ -1733,28 +2016,173 @@ fn format_field_arguments(args: &JsonValue, context: &mut ConversionContext) -> 
     Ok(output)
 }
 
-fn format_value(value: &JsonValue) -> String {
+/// Serialize a runtime value as a GraphQL literal.
+///
+/// JSON's own string/number rendering is *not* a valid GraphQL value
+/// serializer:
+///
+/// * object keys are quoted (`{"ttl":60}`), but GraphQL input-object fields
+///   must be unquoted Names (`{ttl: 60}`);
+/// * strings are not escaped for the GraphQL grammar in every code path;
+/// * numbers can be emitted in exponential form (`1e+21`), which the GraphQL
+///   lexer rejects.
+///
+/// This helper is the single serializer used by every site that embeds a
+/// runtime value into SDL — directive arguments, field argument defaults and
+/// operation argument defaults — so that the emitted SDL always parses.
+///
+/// * strings are escaped for the GraphQL string grammar (`\\`, `\"`, `\n`,
+///   `\r`, `\t`, `\b`, `\f` and remaining control characters as `\uXXXX`);
+/// * JSON integers become `Int` literals, JSON floats are rendered like
+///   JavaScript's `String(number)` (`1.0` → `1`, `1.5` → `1.5`) and no
+///   number is ever written in exponential notation;
+/// * booleans and `null` use their GraphQL spellings;
+/// * arrays become `[a, b]`;
+/// * objects become `{key: value}` with unquoted Name keys.
+///
+/// Mirrors the Node converter's `formatGraphQLValue` helper in
+/// `converters/node/src/graphql-literal.ts`.
+pub fn format_graphql_value(value: &JsonValue) -> String {
     match value {
-        JsonValue::String(s) => format!("\"{}\"", s.replace("\"", "\\\"")),
-        JsonValue::Number(n) => n.to_string(),
+        JsonValue::String(s) => format_graphql_string(s),
+        JsonValue::Number(n) => format_graphql_number(n),
         JsonValue::Bool(b) => b.to_string(),
         JsonValue::Null => "null".to_string(),
         JsonValue::Array(arr) => {
-            let mut formatted = String::new();
-            formatted.push('[');
-            let mut first = true;
-            for val in arr {
-                if !first {
-                    formatted.push_str(", ");
-                }
-                first = false;
-                formatted.push_str(&format_value(val));
-            }
-            formatted.push(']');
-            formatted
+            let formatted: Vec<String> = arr.iter().map(format_graphql_value).collect();
+            format!("[{}]", formatted.join(", "))
         }
-        _ => "null".to_string(),
+        JsonValue::Object(map) => {
+            if map.is_empty() {
+                return "{}".to_string();
+            }
+            let mut used_names: HashSet<String> = HashSet::new();
+            let mut parts: Vec<String> = Vec::new();
+            for (key, entry_value) in map {
+                let name = to_graphql_name(key, &mut used_names);
+                parts.push(format!("{}: {}", name, format_graphql_value(entry_value)));
+            }
+            format!("{{{}}}", parts.join(", "))
+        }
     }
+}
+
+/// Serialize a runtime value for use as a GraphQL argument default.
+///
+/// `None` yields `None` so callers can distinguish "no default" from a
+/// default of `null`.
+pub fn format_graphql_default(value: Option<&JsonValue>) -> Option<String> {
+    value.map(format_graphql_value)
+}
+
+/// Escape a string for the GraphQL string grammar and wrap it in quotes.
+fn format_graphql_string(value: &str) -> String {
+    let mut output = String::with_capacity(value.len() + 2);
+    output.push('"');
+    for c in value.chars() {
+        match c {
+            '"' => output.push_str("\\\""),
+            '\\' => output.push_str("\\\\"),
+            '\n' => output.push_str("\\n"),
+            '\r' => output.push_str("\\r"),
+            '\t' => output.push_str("\\t"),
+            '\u{8}' => output.push_str("\\b"),
+            '\u{c}' => output.push_str("\\f"),
+            // The GraphQL grammar only allows raw tab and code points >= U+0020
+            // inside a string; everything else is escaped.
+            c if (c as u32) < 0x20 => output.push_str(&format!("\\u{:04x}", c as u32)),
+            c => output.push(c),
+        }
+    }
+    output.push('"');
+    output
+}
+
+/// Serialize a number as a GraphQL `Int` or `Float` literal.
+///
+/// JSON integers become `Int` literals. JSON floats are rendered like
+/// JavaScript's `String(number)`: an integral float loses its fractional part
+/// (`1.0` → `1`) and no value is ever written in exponential notation
+/// (`1e21` → `1000000000000000000000`), because the GraphQL lexer rejects an
+/// exponent that carries an explicit `+` sign.
+///
+/// Mirrors the Node converter's `formatNumber`
+/// (`converters/node/src/graphql-literal.ts`).
+fn format_graphql_number(value: &serde_json::Number) -> String {
+    if let Some(i) = value.as_i64() {
+        return i.to_string();
+    }
+    if let Some(u) = value.as_u64() {
+        return u.to_string();
+    }
+    match value.as_f64() {
+        Some(float) if float.is_finite() => {
+            let rendered = float.to_string();
+            // `String(-0)` is `"0"` in JavaScript, and `-0` is not a useful
+            // GraphQL literal either.
+            if rendered == "-0" {
+                "0".to_string()
+            } else {
+                rendered
+            }
+        }
+        _ => value.to_string(),
+    }
+}
+
+/// Render a number in its shortest form, dropping a trailing `.0`.
+///
+/// Used to derive enum member names, where `1` and `1.0` must produce the
+/// same identifier.
+///
+/// Rust's `Display` for `f64` never uses the exponential notation and never
+/// keeps a trailing `.0`, so `1.0` renders as `1` and `1e21` renders as
+/// `1000000000000000000000` — the same way JavaScript's `String(number)`
+/// renders them (except for values `>= 1e21`, where JavaScript switches to
+/// exponential notation).
+fn render_json_number_compact(value: &serde_json::Number) -> String {
+    if let Some(i) = value.as_i64() {
+        return i.to_string();
+    }
+    if let Some(u) = value.as_u64() {
+        return u.to_string();
+    }
+    match value.as_f64() {
+        Some(float) if float.is_finite() => {
+            let rendered = float.to_string();
+            // `String(-0)` is `"0"` in JavaScript.
+            if rendered == "-0" {
+                "0".to_string()
+            } else {
+                rendered
+            }
+        }
+        _ => value.to_string(),
+    }
+}
+
+/// Coerce an arbitrary object key into a valid GraphQL `Name`.
+///
+/// GraphQL input-object fields are `Name : Value` — there is no quoted-key
+/// form — so a key that is not a legal Name has to be rewritten rather than
+/// quoted. Collisions introduced by the rewrite are disambiguated with a
+/// numeric suffix so the emitted object stays unambiguous.
+fn to_graphql_name(key: &str, used: &mut HashSet<String>) -> String {
+    let mut name = sanitize_graphql_name_chars(key);
+    if !name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') {
+        name = format!("_{name}");
+    }
+    if !used.contains(&name) {
+        used.insert(name.clone());
+        return name;
+    }
+    let mut index = 1;
+    while used.contains(&format!("{name}_{index}")) {
+        index += 1;
+    }
+    let unique = format!("{name}_{index}");
+    used.insert(unique.clone());
+    unique
 }
 
 fn format_directives(directives: &JsonValue) -> Result<String> {
@@ -1777,7 +2205,7 @@ fn format_directives(directives: &JsonValue) -> Result<String> {
                 ConversionError::InvalidDirective("directive must have a name".to_string())
             })?;
 
-        output.push_str(&format!(" @{}", dir_name));
+        output.push_str(&format!(" @{dir_name}"));
 
         if let Some(args) = dir_obj.get("arguments").and_then(|v| v.as_object()) {
             if !args.is_empty() {
@@ -1788,7 +2216,7 @@ fn format_directives(directives: &JsonValue) -> Result<String> {
                         output.push_str(", ");
                     }
                     first = false;
-                    output.push_str(&format!("{}: {}", key, format_value(value)));
+                    output.push_str(&format!("{}: {}", key, format_graphql_value(value)));
                 }
                 output.push(')');
             }
@@ -1806,168 +2234,27 @@ fn format_description(description: &str, options: &crate::types::ConversionOptio
     if should_block {
         // Format as block string without extra newlines: """description"""
         // The calling context will add newlines as needed
-        format!(
-            "\"\"\"{}\"\"\"\n",
-            description.replace("\"\"\"", "\\\"\"\"")
-        )
+        //
+        // A GraphQL block string defines exactly one escape sequence (`\"""`)
+        // and treats every other backslash as a literal, so backslashes must
+        // NOT be doubled here — doing so changes the value read back from the
+        // SDL. Only a value ending in `"` or `\` needs special handling, since
+        // it would otherwise merge with the closing delimiter and leave the
+        // string unterminated; those use the multi-line form.
+        let mut escaped = description.replace("\"\"\"", "\\\"\"\"");
+        if escaped.ends_with('"') || escaped.ends_with('\\') {
+            escaped = format!("\n{escaped}\n");
+        }
+        format!("\"\"\"{escaped}\"\"\"\n")
     } else {
         // Format as inline string without extra newlines: "description"
-        format!("\"{}\"\n", description.replace('"', "\\\""))
-    }
-}
-
-fn sanitize_type_name(value: &str, naming: NamingConvention) -> String {
-    use NamingConvention::*;
-    match naming {
-        Preserve => {
-            let mut v = value
-                .chars()
-                .map(|c| {
-                    if c.is_ascii_alphanumeric() || c == '_' {
-                        c
-                    } else {
-                        '_'
-                    }
-                })
-                .collect::<String>();
-            if v.chars()
-                .next()
-                .map(|c| c.is_ascii_digit())
-                .unwrap_or(false)
-            {
-                v = format!("_{}", v);
-            }
-            v
-        }
-        _ => {
-            // Replace non-alnum/_ with space, split, pascal-case each segment
-            let replaced = value
-                .chars()
-                .map(|c| {
-                    if c.is_ascii_alphanumeric() || c == '_' {
-                        c
-                    } else {
-                        ' '
-                    }
-                })
-                .collect::<String>();
-            let mut parts: Vec<String> = Vec::new();
-            for s in replaced.split_whitespace() {
-                for p in s.split(|c: char| !c.is_ascii_alphanumeric()) {
-                    if p.is_empty() {
-                        continue;
-                    }
-                    let mut cs = p.chars();
-                    let first = cs.next().unwrap_or(' ');
-                    let rest = cs.as_str().to_lowercase();
-                    parts.push(format!("{}{}", first.to_ascii_uppercase(), rest));
-                }
-            }
-            let joined = parts.join("");
-            let cleaned = joined
-                .chars()
-                .map(|c| {
-                    if c.is_ascii_alphanumeric() || c == '_' {
-                        c
-                    } else {
-                        '_'
-                    }
-                })
-                .collect::<String>();
-            if cleaned
-                .chars()
-                .next()
-                .map(|c| c.is_ascii_digit())
-                .unwrap_or(false)
-            {
-                format!("_{}", cleaned)
-            } else {
-                cleaned
-            }
-        }
-    }
-}
-
-fn to_camel_case(value: &str) -> String {
-    let mut result = String::new();
-    let mut capitalize_next = false;
-    for c in value.chars() {
-        if c == '_' || c == '-' || c == '.' || c.is_whitespace() {
-            capitalize_next = true;
-            continue;
-        }
-        if capitalize_next {
-            result.push(c.to_ascii_uppercase());
-            capitalize_next = false;
-        } else {
-            result.push(c);
-        }
-    }
-    // lowercase first char
-    if let Some(first) = result.chars().next() {
-        let mut chars = result.chars();
-        chars.next();
-        return format!("{}{}", first.to_ascii_lowercase(), chars.as_str());
-    }
-    result
-}
-
-fn sanitize_field_name(name: &str, naming: NamingConvention) -> String {
-    use NamingConvention::*;
-    match naming {
-        Preserve => {
-            let cleaned = name
-                .chars()
-                .map(|c| {
-                    if c.is_ascii_alphanumeric() || c == '_' {
-                        c
-                    } else {
-                        '_'
-                    }
-                })
-                .collect::<String>();
-            if cleaned
-                .chars()
-                .next()
-                .map(|c| c.is_ascii_alphabetic() || c == '_')
-                .unwrap_or(false)
-            {
-                cleaned
-            } else {
-                format!("_{}", cleaned)
-            }
-        }
-        _ => {
-            // Align with Node: replace non-alphanumeric with space, then camelCase
-            let pre_processed = name
-                .chars()
-                .map(|c| if c.is_ascii_alphanumeric() { c } else { ' ' })
-                .collect::<String>();
-
-            let base = to_camel_case(&pre_processed);
-
-            let cleaned = base
-                .chars()
-                .map(|c| {
-                    if c.is_ascii_alphanumeric() || c == '_' {
-                        c
-                    } else {
-                        '_'
-                    }
-                })
-                .collect::<String>();
-
-            if cleaned
-                .chars()
-                .next()
-                .map(|c| c.is_ascii_alphabetic() || c == '_')
-                .unwrap_or(false)
-            {
-                cleaned
-            } else {
-                format!("_{}", cleaned)
-            }
-        }
+        // An inline string *does* treat `\` as an escape introducer, so
+        // backslashes are escaped before the quotes. Without the first
+        // replacement a description ending in a backslash emitted an
+        // unterminated string.
+        let mut escaped = description.replace('\\', "\\\\");
+        escaped = escaped.replace('"', "\\\"");
+        format!("\"{escaped}\"\n")
     }
 }
 
@@ -2003,12 +2290,12 @@ fn extract_type_name_from_ref(
         }
         crate::types::RefNaming::Hash => {
             // FNV-1a 32-bit
-            let mut h: u32 = 2166136261;
+            let mut h: u32 = 2_166_136_261;
             for b in ref_path.as_bytes() {
                 h ^= *b as u32;
-                h = h.wrapping_mul(16777619);
+                h = h.wrapping_mul(16_777_619);
             }
-            raw = format!("H{:x}", h);
+            raw = format!("H{h:x}");
         }
     }
 
@@ -2260,8 +2547,7 @@ mod tests {
             result
                 .to_lowercase()
                 .contains("union searchresult = user | post"),
-            "SDL: {}",
-            result
+            "SDL: {result}"
         );
     }
 

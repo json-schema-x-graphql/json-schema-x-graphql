@@ -27,7 +27,7 @@ fn default_options() -> ConversionOptions {
 fn compare_sdl(actual: &str, expected: &str) -> bool {
     let normalize = |s: &str| -> String {
         s.lines()
-            .map(|line| line.trim())
+            .map(str::trim)
             .filter(|line| !line.is_empty())
             .collect::<Vec<_>>()
             .join("\n")
@@ -534,4 +534,85 @@ fn test_custom_scalar() {
 
     let result = converter.json_schema_to_graphql(&json_schema.to_string());
     assert!(result.is_ok());
+}
+
+// ============================================================================
+// Cache Tests (only compiled with the opt-in `caching` feature)
+// ============================================================================
+
+#[cfg(feature = "caching")]
+#[test]
+fn test_cached_conversion_is_stable() {
+    use json_schema_x_graphql::ConversionDirection;
+
+    let converter = Converter::with_options(default_options());
+    let json_schema = json!({
+        "type": "object",
+        "x-graphql-type-name": "User",
+        "properties": {
+            "id": { "type": "string", "x-graphql-type": "ID!" },
+            "name": { "type": "string" }
+        }
+    })
+    .to_string();
+
+    // The direct call bypasses the cache and acts as the reference result.
+    let uncached = converter
+        .json_schema_to_graphql(&json_schema)
+        .expect("conversion should succeed");
+
+    let first = converter
+        .convert(&json_schema, ConversionDirection::JsonSchemaToGraphQL)
+        .expect("conversion should succeed");
+    let second = converter
+        .convert(&json_schema, ConversionDirection::JsonSchemaToGraphQL)
+        .expect("conversion should succeed");
+
+    assert_eq!(
+        first, uncached,
+        "the cached result must equal the uncached one"
+    );
+    assert_eq!(
+        second, uncached,
+        "a cache hit must equal the uncached result"
+    );
+}
+
+#[cfg(feature = "caching")]
+#[test]
+fn test_cache_does_not_mix_up_distinct_inputs() {
+    use json_schema_x_graphql::ConversionDirection;
+
+    let converter = Converter::with_options(default_options());
+    // Both inputs share a long prefix; only the trailing part differs.
+    let input_a = r#"{"type":"object","x-graphql-type-name":"Widget","properties":{"id":{"type":"string"},"alpha":{"type":"string"}}}"#;
+    let input_b = r#"{"type":"object","x-graphql-type-name":"Widget","properties":{"id":{"type":"string"},"beta":{"type":"integer"}}}"#;
+
+    let result_a = converter
+        .convert(input_a, ConversionDirection::JsonSchemaToGraphQL)
+        .expect("conversion should succeed");
+    let result_b = converter
+        .convert(input_b, ConversionDirection::JsonSchemaToGraphQL)
+        .expect("conversion should succeed");
+
+    assert_ne!(
+        result_a, result_b,
+        "distinct inputs must not share a result"
+    );
+    assert!(result_a.contains("alpha: String"));
+    assert!(result_b.contains("beta: Int"));
+
+    // Re-reading both inputs keeps them apart.
+    assert_eq!(
+        converter
+            .convert(input_a, ConversionDirection::JsonSchemaToGraphQL)
+            .expect("conversion should succeed"),
+        result_a
+    );
+    assert_eq!(
+        converter
+            .convert(input_b, ConversionDirection::JsonSchemaToGraphQL)
+            .expect("conversion should succeed"),
+        result_b
+    );
 }

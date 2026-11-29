@@ -33,12 +33,12 @@ pub fn parse_custom_scalars(schema: &JsonValue) -> Vec<ScalarConfig> {
                     let description = config
                         .get("description")
                         .and_then(|v| v.as_str())
-                        .map(|s| s.to_string());
+                        .map(std::string::ToString::to_string);
                     let specified_by_url = config
                         .get("specifiedByURL")
                         .or_else(|| config.get("specifiedByUrl"))
                         .and_then(|v| v.as_str())
-                        .map(|s| s.to_string());
+                        .map(std::string::ToString::to_string);
                     ScalarConfig {
                         name: name.clone(),
                         description,
@@ -55,12 +55,12 @@ pub fn parse_custom_scalars(schema: &JsonValue) -> Vec<ScalarConfig> {
                     let description = entry
                         .get("description")
                         .and_then(|v| v.as_str())
-                        .map(|s| s.to_string());
+                        .map(std::string::ToString::to_string);
                     let specified_by_url = entry
                         .get("specifiedByURL")
                         .or_else(|| entry.get("specifiedByUrl"))
                         .and_then(|v| v.as_str())
-                        .map(|s| s.to_string());
+                        .map(std::string::ToString::to_string);
                     Some(ScalarConfig {
                         name: name.to_string(),
                         description,
@@ -88,18 +88,18 @@ pub fn parse_custom_scalars(schema: &JsonValue) -> Vec<ScalarConfig> {
                         .get("x-graphql-type-name")
                         .or_else(|| def_obj.get("title"))
                         .and_then(|v| v.as_str())
-                        .map(|s| s.to_string());
+                        .map(std::string::ToString::to_string);
 
                     if let Some(name) = name {
                         let description = def_obj
                             .get("description")
                             .and_then(|v| v.as_str())
-                            .map(|s| s.to_string());
+                            .map(std::string::ToString::to_string);
                         let specified_by_url = def_obj
                             .get("specifiedByURL")
                             .or_else(|| def_obj.get("specifiedByUrl"))
                             .and_then(|v| v.as_str())
-                            .map(|s| s.to_string());
+                            .map(std::string::ToString::to_string);
                         return vec![ScalarConfig {
                             name,
                             description,
@@ -117,6 +117,7 @@ pub fn parse_custom_scalars(schema: &JsonValue) -> Vec<ScalarConfig> {
 /// Generate SDL for a list of custom scalars.
 ///
 /// Skips scalars that already appear in the base SDL (idempotent).
+#[must_use]
 pub fn generate_scalars_sdl(scalars: &[ScalarConfig], existing_sdl: &str) -> String {
     let mut lines: Vec<String> = vec![];
 
@@ -133,7 +134,7 @@ pub fn generate_scalars_sdl(scalars: &[ScalarConfig], existing_sdl: &str) -> Str
                 lines.push(trimmed.to_string());
                 lines.push("\"\"\"".to_string());
             } else {
-                lines.push(format!("\"\"\"{}\"\"\"", trimmed));
+                lines.push(format!("\"\"\"{trimmed}\"\"\""));
             }
         }
 
@@ -156,16 +157,18 @@ pub fn generate_scalars_sdl(scalars: &[ScalarConfig], existing_sdl: &str) -> Str
 }
 
 /// Prepend custom scalar declarations to existing SDL.
+#[must_use]
 pub fn inject_custom_scalars(sdl: &str, scalars: &[ScalarConfig]) -> String {
     let scalar_block = generate_scalars_sdl(scalars, sdl);
     if scalar_block.is_empty() {
         return sdl.to_string();
     }
-    format!("{}{}", scalar_block, sdl)
+    format!("{scalar_block}{sdl}")
 }
 
 /// Build a map of type.field → scalar name for property-level
 /// x-graphql-scalar overrides.
+#[must_use]
 pub fn build_scalar_field_map(schema: &JsonValue) -> HashMap<String, String> {
     let mut map = HashMap::new();
     let obj = match schema.as_object() {
@@ -186,7 +189,7 @@ pub fn build_scalar_field_map(schema: &JsonValue) -> HashMap<String, String> {
                         if let Some(scalar) =
                             prop_schema.get("x-graphql-scalar").and_then(|v| v.as_str())
                         {
-                            map.insert(format!("{}.{}", type_name, prop_name), scalar.to_string());
+                            map.insert(format!("{type_name}.{prop_name}"), scalar.to_string());
                         }
                     }
                 }
@@ -201,6 +204,7 @@ pub fn build_scalar_field_map(schema: &JsonValue) -> HashMap<String, String> {
 ///
 /// Replaces standard type names (String, Float, Int, Boolean) with
 /// custom scalar names based on the field map.
+#[must_use]
 pub fn apply_scalar_field_replacements(sdl: &str, field_map: &HashMap<String, String>) -> String {
     if field_map.is_empty() {
         return sdl.to_string();
@@ -235,7 +239,7 @@ pub fn apply_scalar_field_replacements(sdl: &str, field_map: &HashMap<String, St
                         continue;
                     }
                     // Match field declaration: `  fieldName: StandardType`
-                    let pattern = format!("  {}: ", map_field);
+                    let pattern = format!("  {map_field}: ");
                     if let Some(pos) = line.find(&pattern) {
                         let after_pattern = &line[pos + pattern.len()..];
                         // Replace the standard type with the custom scalar

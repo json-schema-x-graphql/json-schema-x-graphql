@@ -8,38 +8,249 @@
  * This makes `@opentelemetry/api` the only required runtime dependency; the SDK
  * packages become truly optional and can be omitted from installations that don't
  * need tracing instrumentation.
+ *
+ * ## Global tracing state
+ *
+ * Importing this module has **no** side effect on global tracing state: no tracer
+ * provider, context manager or propagator is registered on import. The exported
+ * {@link otelTracer} creates its spans through the *global* provider, so a host
+ * application keeps full ownership of tracing — its provider receives the
+ * library's spans and exports them through its own pipeline. When the host has
+ * not registered a provider, the global provider is the no-op default defined by
+ * the OpenTelemetry API.
+ *
+ * ## Capturing spans in-process
+ *
+ * The library keeps a **private** provider — it is never registered globally — that
+ * records the spans of the library into an in-memory exporter. Those spans are
+ * exposed through {@link getOtelSpans} / {@link clearOtelSpans}, which is what the
+ * test-suite asserts on. The private provider is only used while the host has no
+ * provider of its own, so a host application never pays for (or leaks) the
+ * library's in-memory buffer.
+ *
+ * {@link initTelemetry} is the explicit opt-in for hosts that want the library to
+ * own tracing: it registers the library's provider as the global one and returns
+ * the in-memory exporter that backs {@link getOtelSpans}.
  */
-import { trace } from "@opentelemetry/api";
+import { context as contextApi, INVALID_SPAN_CONTEXT, isSpanContextValid, trace, } from "@opentelemetry/api";
+/** Name of the tracer the library uses. */
+const TRACER_NAME = "json-schema-x-graphql";
 let memoryExporter = null;
-// Lazily initialize the tracer provider only in Node environments where the SDK
-// packages are installed.  The dynamic import() ensures bundlers do not pull
-// the heavy SDK packages into a WASM/browser build.
-async function initTracerProvider() {
-    if (typeof globalThis.window !== "undefined" ||
-        typeof process === "undefined" ||
-        !process.versions?.node) {
-        return; // Not a Node environment — skip initialisation
+let privateProvider = null;
+let privateTracer = null;
+let sdkLoad = null;
+let ownsGlobalProvider = false;
+function isNodeRuntime() {
+    return (typeof globalThis.window === "undefined" &&
+        typeof process !== "undefined" &&
+        !!process.versions?.node);
+}
+/**
+ * Load the optional OTel SDK and create the library's *private* provider.
+ *
+ * The provider is deliberately **not** registered globally: doing so would claim
+ * process-global tracing ownership for every consumer of this library. See
+ * {@link initTelemetry} for the explicit opt-in.
+ */
+function loadSdk() {
+    if (!sdkLoad) {
+        sdkLoad = (async () => {
+            if (!isNodeRuntime()) {
+                return; // Not a Node environment — the SDK is not available anyway.
+            }
+            try {
+                const [{ NodeTracerProvider }, { SimpleSpanProcessor, InMemorySpanExporter },] = await Promise.all([
+                    import("@opentelemetry/sdk-trace-node"),
+                    import("@opentelemetry/sdk-trace-base"),
+                ]);
+                const exporter = new InMemorySpanExporter();
+                const provider = new NodeTracerProvider({
+                    spanProcessors: [new SimpleSpanProcessor(exporter)],
+                });
+                memoryExporter = exporter;
+                privateProvider = provider;
+                privateTracer = provider.getTracer(TRACER_NAME);
+            }
+            catch {
+                // SDK packages are not installed — tracing degrades gracefully to no-ops.
+            }
+        })();
     }
-    try {
-        const [{ NodeTracerProvider }, { SimpleSpanProcessor, InMemorySpanExporter },] = await Promise.all([
-            import("@opentelemetry/sdk-trace-node"),
-            import("@opentelemetry/sdk-trace-base"),
-        ]);
-        memoryExporter = new InMemorySpanExporter();
-        const provider = new NodeTracerProvider({
-            spanProcessors: [new SimpleSpanProcessor(memoryExporter)],
-        });
-        provider.register();
+    return sdkLoad;
+}
+/**
+ * A span that forwards every mutation to the underlying spans, so that the
+ * library's spans reach the host's provider *and* the library's in-memory
+ * exporter.
+ */
+class CompositeSpan {
+    constructor(spans) {
+        this.spans = spans;
     }
-    catch {
-        // SDK packages are not installed — tracing degrades gracefully to no-ops.
+    spanContext() {
+        for (const span of this.spans) {
+            const spanContext = span.spanContext();
+            if (isSpanContextValid(spanContext)) {
+                return spanContext;
+            }
+        }
+        return this.spans[0]?.spanContext() ?? INVALID_SPAN_CONTEXT;
+    }
+    setAttribute(key, value) {
+        for (const span of this.spans) {
+            span.setAttribute(key, value);
+        }
+        return this;
+    }
+    setAttributes(attributes) {
+        for (const span of this.spans) {
+            span.setAttributes(attributes);
+        }
+        return this;
+    }
+    addEvent(name, attributesOrStartTime, startTime) {
+        for (const span of this.spans) {
+            span.addEvent(name, attributesOrStartTime, startTime);
+        }
+        return this;
+    }
+    addLink(link) {
+        for (const span of this.spans) {
+            span.addLink(link);
+        }
+        return this;
+    }
+    addLinks(links) {
+        for (const span of this.spans) {
+            span.addLinks(links);
+        }
+        return this;
+    }
+    updateName(name) {
+        for (const span of this.spans) {
+            span.updateName(name);
+        }
+        return this;
+    }
+    end(endTime) {
+        for (const span of this.spans) {
+            span.end(endTime);
+        }
+    }
+    isRecording() {
+        return this.spans.some((span) => span.isRecording());
+    }
+    recordException(exception, time) {
+        for (const span of this.spans) {
+            span.recordException(exception, time);
+        }
+    }
+    setStatus(status) {
+        for (const span of this.spans) {
+            span.setStatus(status);
+        }
+        return this;
     }
 }
-// Fire-and-forget initialisation; any spans created before the provider
-// finishes setting up will be recorded by the default global provider (no-ops).
-initTracerProvider();
-/** The OTel tracer — always available, backed by the global provider. */
-export const otelTracer = trace.getTracer("json-schema-x-graphql");
+/**
+ * The tracer used by the converter.
+ *
+ * Spans are always created through the global provider — the host's provider, or
+ * the API's no-op default. When that span is not recorded (i.e. the host has no
+ * provider of its own) the library's private provider records it as well, so the
+ * span can be inspected with {@link getOtelSpans}.
+ */
+class LibraryTracer {
+    startSpan(name, options, context) {
+        const spans = [];
+        // The host's provider — a no-op span when the host registered none.
+        const hostSpan = trace
+            .getTracer(TRACER_NAME)
+            .startSpan(name, options, context);
+        spans.push(hostSpan);
+        // The library's private provider — only used while the host has no
+        // provider, so the host never pays for the library's in-memory buffer.
+        if (privateTracer && !hostSpan.isRecording()) {
+            spans.push(privateTracer.startSpan(name, options, context));
+        }
+        return new CompositeSpan(spans);
+    }
+    startActiveSpan(name, optionsOrFn, contextOrFn, maybeFn) {
+        let options;
+        let context;
+        let fn;
+        if (typeof optionsOrFn === "function") {
+            fn = optionsOrFn;
+        }
+        else {
+            options = optionsOrFn;
+            if (typeof contextOrFn === "function") {
+                fn = contextOrFn;
+            }
+            else {
+                context = contextOrFn;
+                fn = maybeFn;
+            }
+        }
+        if (typeof fn !== "function") {
+            return undefined;
+        }
+        const span = this.startSpan(name, options, context);
+        const activeContext = trace.setSpan(context ?? contextApi.active(), span);
+        return contextApi.with(activeContext, fn, undefined, span);
+    }
+}
+/**
+ * The OTel tracer — always available, backed by the global provider.
+ *
+ * Importing this module does not register a provider: the tracer resolves
+ * through whatever provider the host installed (a no-op when there is none).
+ */
+export const otelTracer = new LibraryTracer();
+/**
+ * Explicit opt-in: install the library's tracer provider.
+ *
+ * Call this when the host wants the library to own tracing. The provider is
+ * registered as the global one (unless `registerGlobally` is `false`), which
+ * means the host's own provider — if any — must be registered *before* this
+ * call.
+ *
+ * @returns the in-memory exporter backing {@link getOtelSpans}, or `null` when
+ * the optional OpenTelemetry SDK is not installed.
+ */
+export async function initTelemetry(options = {}) {
+    await loadSdk();
+    if (!privateProvider) {
+        return null; // The optional OTel SDK is not installed.
+    }
+    if (options.registerGlobally !== false) {
+        // `setGlobalTracerProvider` returns false when a provider is already
+        // registered — the host keeps ownership of tracing in that case.
+        ownsGlobalProvider =
+            trace.setGlobalTracerProvider(privateProvider) || ownsGlobalProvider;
+    }
+    return memoryExporter;
+}
+/**
+ * Release the library's tracer provider.
+ *
+ * Uninstalls the global provider when the library owns it and shuts the
+ * private provider down. Mainly useful to isolate tests.
+ */
+export async function shutdownTelemetry() {
+    if (ownsGlobalProvider) {
+        trace.disable();
+        ownsGlobalProvider = false;
+    }
+    const provider = privateProvider;
+    privateProvider = null;
+    privateTracer = null;
+    memoryExporter = null;
+    sdkLoad = null;
+    if (typeof provider?.shutdown === "function") {
+        await provider.shutdown();
+    }
+}
 /**
  * Helper to get accumulated traces during test execution.
  * Returns an empty array if the SDK is not installed or not yet initialised.
@@ -56,4 +267,8 @@ export function clearOtelSpans() {
         memoryExporter.reset();
     }
 }
+// Load the optional SDK in the background so that the private provider is
+// ready by the time the first conversion runs. This does not touch the global
+// tracing state — the provider stays private to this module.
+void loadSdk();
 //# sourceMappingURL=otel.js.map

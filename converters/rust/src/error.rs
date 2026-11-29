@@ -15,6 +15,7 @@ pub struct JsonErrorPayload {
 }
 
 impl JsonErrorPayload {
+    #[must_use]
     pub fn new(err: serde_json::Error) -> Self {
         Self { inner: err }
     }
@@ -49,6 +50,7 @@ pub struct RegexErrorPayload {
 }
 
 impl RegexErrorPayload {
+    #[must_use]
     pub fn new(err: regex::Error) -> Self {
         Self { inner: err }
     }
@@ -209,6 +211,7 @@ impl ConversionError {
     }
 
     /// Combine multiple errors into one
+    #[must_use]
     pub fn combine(errors: Vec<ConversionError>) -> Self {
         if errors.len() == 1 {
             errors.into_iter().next().unwrap()
@@ -290,8 +293,7 @@ mod tests {
         let source_str = source.to_string();
         assert!(
             source_str.contains("EOF") || source_str.contains("end of input"),
-            "source chain should contain original error message, got: {}",
-            source_str
+            "source chain should contain original error message, got: {source_str}"
         );
     }
 
@@ -342,8 +344,7 @@ mod tests {
         let source_str = source.to_string();
         assert!(
             !source_str.is_empty(),
-            "source chain should contain original error message, got: {}",
-            source_str
+            "source chain should contain original error message, got: {source_str}"
         );
     }
 

@@ -113,8 +113,7 @@ fn test_validate_comprehensive_features_json_schema() {
 
         assert!(
             critical_errors.is_empty(),
-            "Schema should have no critical errors. Errors: {:?}",
-            critical_errors
+            "Schema should have no critical errors. Errors: {critical_errors:?}"
         );
     }
 }
@@ -125,7 +124,7 @@ fn test_validate_all_json_schemas() {
     let test_data_path = get_x_graphql_test_data_path();
 
     if !test_data_path.exists() {
-        eprintln!("Test data path does not exist: {:?}", test_data_path);
+        eprintln!("Test data path does not exist: {test_data_path:?}");
         return;
     }
 
@@ -159,10 +158,7 @@ fn test_validate_all_json_schemas() {
         }
     }
 
-    println!(
-        "Validated {} schemas, {} with errors",
-        schemas_validated, schemas_with_errors
-    );
+    println!("Validated {schemas_validated} schemas, {schemas_with_errors} with errors");
 }
 
 #[test]
@@ -207,7 +203,7 @@ fn test_validate_all_graphql_sdl_files() {
     let expected_path = get_x_graphql_expected_path();
 
     if !expected_path.exists() {
-        eprintln!("Expected SDL path does not exist: {:?}", expected_path);
+        eprintln!("Expected SDL path does not exist: {expected_path:?}");
         return;
     }
 
@@ -245,10 +241,7 @@ fn test_validate_all_graphql_sdl_files() {
         }
     }
 
-    println!(
-        "Validated {} SDL files, {} with errors",
-        sdl_validated, sdl_with_errors
-    );
+    println!("Validated {sdl_validated} SDL files, {sdl_with_errors} with errors");
 }
 
 #[test]
@@ -402,9 +395,7 @@ fn test_graphql_type_syntax_validation() {
             .collect();
         assert!(
             type_errors.is_empty(),
-            "Type '{}' should be valid, but got errors: {:?}",
-            type_str,
-            type_errors
+            "Type '{type_str}' should be valid, but got errors: {type_errors:?}"
         );
     }
 
@@ -427,16 +418,16 @@ fn test_graphql_type_syntax_validation() {
 }
 
 #[test]
-#[ignore] // Edge case: GraphQL SDL parser validation details may differ
+#[ignore = "Edge case: GraphQL SDL parser validation details may differ"]
 fn test_graphql_sdl_syntax_errors() {
     let validator = ComprehensiveGraphQLValidator::new();
 
-    let invalid_sdl = r#"
+    let invalid_sdl = r"
         type User {
             id: ID!
             name: String!
         # Missing closing brace
-    "#;
+    ";
 
     let report = validator.validate(invalid_sdl).unwrap();
     assert!(
@@ -447,16 +438,16 @@ fn test_graphql_sdl_syntax_errors() {
 }
 
 #[test]
-#[ignore] // Edge case: Undefined type detection implementation-specific
+#[ignore = "Edge case: Undefined type detection is implementation-specific"]
 fn test_graphql_undefined_type_detection() {
     let validator = ComprehensiveGraphQLValidator::new();
 
-    let sdl = r#"
+    let sdl = r"
         type User {
             id: ID!
             profile: Profile
         }
-    "#;
+    ";
 
     let report = validator.validate(sdl).unwrap();
     // Should detect undefined type "Profile"
@@ -516,15 +507,11 @@ fn test_validation_performance() {
     let duration = start.elapsed();
     let avg_time = duration / iterations;
 
-    println!(
-        "Average validation time: {:?} ({} iterations)",
-        avg_time, iterations
-    );
+    println!("Average validation time: {avg_time:?} ({iterations} iterations)");
 
     // Validation should be fast (< 10ms per schema)
     assert!(
         avg_time.as_millis() < 10,
-        "Validation should be fast, but took {:?}",
-        avg_time
+        "Validation should be fast, but took {avg_time:?}"
     );
 }
