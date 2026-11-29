@@ -29,6 +29,54 @@ updates:
         patterns:
           - "*"
 
+  # The three vendored copies of the GraphQL Editor are standalone pnpm
+  # workspaces, each with its own lockfile. The dashboard's pnpm-workspace.yaml
+  # lists no packages, so Dependabot needs an explicit entry per copy - without
+  # them these lockfiles drift silently (see #359).
+  - package-ecosystem: "npm"
+    directory: "/frontend/dashboard/tools/graphql-editor"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      graphql-editor-npm-dependencies:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "npm"
+    directory: "/frontend/dashboard/scripts/tools/graphql-editor"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      graphql-editor-npm-dependencies:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "npm"
+    directory: "/scripts/legacy-reference/tools/graphql-editor"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      graphql-editor-npm-dependencies:
+        patterns:
+          - "*"
+
+  # mockforge is a standalone pnpm workspace that is not part of the root
+  # pnpm-workspace.yaml, but it IS covered by the CI production audit gate
+  # (scripts/audit-pnpm-workspaces.mjs). Without an entry here its advisories
+  # have to be remediated by hand (see #360).
+  - package-ecosystem: "npm"
+    directory: "/servers/mockforge"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      mockforge-npm-dependencies:
+        patterns:
+          - "*"
+
   # Independent Visual JSON workspace submodule
   - package-ecosystem: "npm"
     directory: "/external/visual-json"
