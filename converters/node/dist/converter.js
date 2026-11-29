@@ -6,7 +6,7 @@
  * Rust implementation as closely as possible.
  */
 export * from "./generated/types.js";
-import { parse, print, Kind } from "graphql";
+import { parse, print } from "graphql";
 import { camelToSnake, snakeToCamel } from "./case-conversion.js";
 import { expandExponential, formatGraphQLValue } from "./graphql-literal.js";
 import { extractDirectives, normalizeFederationExtensions, printDirectives, } from "./normalization/directives.js";
@@ -1720,17 +1720,24 @@ function formatDescription(description, options) {
     const BLOCK_THRESHOLD = options?.descriptionBlockThreshold ?? 80;
     const shouldBlock = description.includes("\n") || description.length >= BLOCK_THRESHOLD;
     if (shouldBlock) {
-        // Delegate the escaping to graphql-js, which implements the block-string
-        // grammar: only `\"""` is an escape, so backslashes must *not* be doubled
-        // (doing so changes the value that parses back), and a value whose tail
-        // would merge with the closing delimiter is emitted in the multi-line form
-        // instead. Output is byte-identical to a hand-rolled escaper, and using
-        // the same library that parses the SDL keeps the two in lockstep.
-        return print({
-            kind: Kind.STRING,
-            value: description,
-            block: true,
-        });
+        // A GraphQL block string defines exactly one escape sequence — `\"""` — and
+        // treats every other backslash as a literal character, so backslashes must
+        // NOT be doubled here (the inline branch below must do exactly that).
+        // Doubling would emit a document that parses back to a different value.
+        //
+        // The shape is deliberately hand-rolled rather than delegated to
+        // graphql-js's `printBlockString`: that printer also breaks any value longer
+        // than 70 characters onto multiple lines, which is a formatting preference
+        // the Rust engine does not implement, and byte-identical output between the
+        // two engines is the contract here.
+        //
+        // A value whose tail would merge with the closing delimiter (`"""x""""` and
+        // `"""x\"""` are both unterminated) uses the multi-line form instead.
+        const escaped = description.replace(/"""/g, '\\"""');
+        if (escaped.endsWith('"') || escaped.endsWith("\\")) {
+            return `"""\n${escaped}\n"""`;
+        }
+        return `"""${escaped}"""`;
     }
     // An inline string *does* treat `\` as an escape introducer, so backslashes
     // are escaped first and then the quotes.

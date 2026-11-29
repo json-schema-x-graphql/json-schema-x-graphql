@@ -402,3 +402,44 @@ fn graphql_literal_helper_formats_every_json_type() {
         "\"quote \\\" and backslash \\\\\""
     );
 }
+
+// ---------------------------------------------------------------------------
+// #235 — block descriptions must stay terminated and value-preserving
+// ---------------------------------------------------------------------------
+
+#[test]
+fn block_description_with_a_trailing_backslash_uses_the_multiline_form() {
+    // A block string's only escape sequence is `\"""`, so a value ending in a
+    // backslash would merge with the closing delimiter and leave the emitted
+    // SDL unterminated.
+    let field = OperationField {
+        name: "dcatDataset".to_string(),
+        graphql_type: "String".to_string(),
+        description: Some("path C:\\temp\\".to_string()),
+        arguments: vec![],
+        deprecated: None,
+    };
+    let sdl = generate_operation_type("Query", std::slice::from_ref(&field), "").expect("renders");
+    assert!(
+        sdl.contains("\"\"\"\npath C:\\temp\\\n\"\"\""),
+        "unexpected rendering: {sdl}"
+    );
+}
+
+#[test]
+fn block_description_does_not_double_backslashes() {
+    // Escaping backslashes in a block string would change the value that
+    // parses back out, so an interior backslash is emitted verbatim.
+    let field = OperationField {
+        name: "q".to_string(),
+        graphql_type: "String".to_string(),
+        description: Some("path C:\\temp".to_string()),
+        arguments: vec![],
+        deprecated: None,
+    };
+    let sdl = generate_operation_type("Query", std::slice::from_ref(&field), "").expect("renders");
+    assert!(
+        sdl.contains("\"\"\"path C:\\temp\"\"\""),
+        "unexpected rendering: {sdl}"
+    );
+}
