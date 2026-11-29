@@ -459,6 +459,26 @@ describe("description escaping round-trips (parity with Rust)", () => {
   it.each(cases)("round-trips an inline description with %s", (_l, text) => {
     expect(roundTrip(text)).toBe(text);
   });
+
+  // The Rust engine renders a block string on one line whenever the value
+  // allows it. graphql-js's own `printBlockString` instead breaks any value
+  // longer than 70 characters onto multiple lines; delegating to it silently
+  // diverged Node from Rust on every long description, so the single-line
+  // shape is pinned here.
+  it("keeps a long single-line description on one line (parity with Rust)", () => {
+    const long =
+      "A comprehensive test schema covering all JSON Schema features for round-trip validation";
+    expect(long.length).toBeGreaterThan(70);
+    const sdl = jsonSchemaToGraphQL({
+      type: "object",
+      "x-graphql-type-name": "Complextestschema",
+      description: long,
+      properties: { a: { type: "string" } },
+    });
+    expect(sdl).toContain(`"""${long}"""`);
+    expect(sdl).not.toContain(`"""\n${long}\n"""`);
+    expect(() => parse(sdl)).not.toThrow();
+  });
 });
 
 describe("#397 — a root object type must be named", () => {

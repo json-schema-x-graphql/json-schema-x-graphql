@@ -7,7 +7,6 @@
  *
  * Mirrors the Rust implementation in `converters/rust/src/hints/operations.rs`.
  */
-import { Kind, print } from "graphql";
 import { formatGraphQLValue } from "../graphql-literal.js";
 /** Parse `x-graphql-operations` from the schema root. */
 export function parseOperations(schema) {
@@ -79,23 +78,28 @@ function parseArguments(argsValue) {
 /**
  * Format a description as a GraphQL block string.
  *
- * The escaping is delegated to graphql-js's printer rather than reimplemented
- * here. A block string has exactly one escape sequence (`\"""`), so doubling
- * backslashes — which is what an *inline* string needs — would change the value
- * that parses back out. graphql-js also handles the delimiter-collision cases
- * (a value ending in `"` or `\`) by falling back to the multi-line form.
- * Emitting through the same library that parses the SDL keeps the two from
- * drifting apart.
+ * Mirrors `format_description` in `converters/rust/src/hints/operations.rs`
+ * byte-for-byte. A block string has exactly one escape sequence (`\"""`), so
+ * backslashes are deliberately *not* doubled — doing so would change the value
+ * that parses back out. The shape is hand-rolled rather than delegated to
+ * graphql-js's `printBlockString` because that printer also breaks any value
+ * longer than 70 characters onto multiple lines, which Rust does not do.
+ *
+ * A value ending in `"` or `\` would merge with the closing delimiter
+ * (`"""x""""` and `"""x\"""` are both unterminated), so those use the
+ * multi-line form.
  */
 function formatDescription(desc) {
     const trimmed = typeof desc === "string" ? desc.trim() : "";
     if (!trimmed)
         return "";
-    return print({
-        kind: Kind.STRING,
-        value: trimmed,
-        block: true,
-    });
+    const escaped = trimmed.replace(/"""/g, '\\"""');
+    if (escaped.includes("\n") ||
+        escaped.endsWith('"') ||
+        escaped.endsWith("\\")) {
+        return `"""\n${escaped}\n"""`;
+    }
+    return `"""${escaped}"""`;
 }
 /**
  * Detect whether `sdl` already contains an object type *definition* with the

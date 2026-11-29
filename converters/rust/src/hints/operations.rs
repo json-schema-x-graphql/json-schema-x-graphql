@@ -164,7 +164,11 @@ fn format_description(desc: &str) -> String {
         return String::new();
     }
     let escaped = trimmed.replace("\"\"\"", "\\\"\"\"");
-    if escaped.contains('\n') || escaped.ends_with('"') {
+    // Only `\"""` is an escape sequence in a block string, so backslashes are
+    // deliberately not doubled. A value that contains a newline, or ends in
+    // `"` or `\`, would otherwise collide with the closing delimiter and leave
+    // the string unterminated, so those use the multi-line form.
+    if escaped.contains('\n') || escaped.ends_with('"') || escaped.ends_with('\\') {
         format!("\"\"\"\n{escaped}\n\"\"\"")
     } else {
         format!("\"\"\"{escaped}\"\"\"")
