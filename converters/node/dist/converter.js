@@ -1720,11 +1720,21 @@ function formatDescription(description, options) {
     const BLOCK_THRESHOLD = options?.descriptionBlockThreshold ?? 80;
     const shouldBlock = description.includes("\n") || description.length >= BLOCK_THRESHOLD;
     if (shouldBlock) {
-        // Escape backslashes first, then triple-quote sequences
-        const escaped = description.replace(/\\/g, "\\\\").replace(/"""/g, '\\"""');
+        // A GraphQL *block* string defines exactly one escape sequence — `\"""` —
+        // and treats every other backslash as a literal character. Doubling
+        // backslashes here (as the inline branch below must do) would change the
+        // value read back from the SDL, so only the triple quote is escaped.
+        const escaped = description.replace(/"""/g, '\\"""');
+        // A value ending in `"` or `\` would merge with the closing delimiter
+        // (`"""x""""` / `"""x\"""` are both unterminated), so those use the
+        // multi-line form, where the delimiters sit on their own lines.
+        if (escaped.endsWith('"') || escaped.endsWith("\\")) {
+            return `"""\n${escaped}\n"""`;
+        }
         return `"""${escaped}"""`;
     }
-    // Escape backslashes first, then quotes
+    // An inline string *does* treat `\` as an escape introducer, so backslashes
+    // are escaped first and then the quotes.
     const escaped = description.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
     return `"${escaped}"`;
 }

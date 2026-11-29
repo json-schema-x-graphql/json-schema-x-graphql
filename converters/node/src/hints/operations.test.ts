@@ -348,3 +348,41 @@ describe("converter pipeline — includeOperationalTypes (#318)", () => {
     expect(countOccurrences(serialized, '"value":"Query"')).toBe(1);
   });
 });
+
+describe("block-string description escaping (CodeQL, #235)", () => {
+  const describedValue = (description: string) => {
+    const sdl = generateOperationType("Query", [
+      {
+        name: "q",
+        graphqlType: "String",
+        description,
+        arguments: [],
+      },
+    ]);
+    expect(sdl).not.toBeNull();
+    const doc = parse(sdl!);
+    const typeDef = doc.definitions[0] as any;
+    // The description is attached to the field, not the type.
+    return typeDef.fields[0].description.value as string;
+  };
+
+  const cases: Array<[string, string]> = [
+    ["plain text", "plain text"],
+    ["a backslash", "foo\\bar"],
+    ["a trailing backslash", "trailing\\"],
+    ["a triple quote", 'has """ inside'],
+    ["a trailing quote", 'ends with "'],
+    ["backslash before triple quote", 'back\\"""seq'],
+    ["multiple lines", "one\ntwo"],
+  ];
+
+  it.each(cases)("round-trips a description containing %s", (_label, text) => {
+    const sdl = generateOperationType("Query", [
+      { name: "q", graphqlType: "String", description: text, arguments: [] },
+    ]);
+    expect(() => parse(sdl!)).not.toThrow();
+    // The value must come back byte-identical: block strings treat `\` as
+    // literal except in the `\"""` escape, so it must not be doubled.
+    expect(describedValue(text)).toBe(text);
+  });
+});

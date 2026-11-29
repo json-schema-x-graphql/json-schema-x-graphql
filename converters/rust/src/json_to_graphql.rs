@@ -2234,13 +2234,27 @@ fn format_description(description: &str, options: &crate::types::ConversionOptio
     if should_block {
         // Format as block string without extra newlines: """description"""
         // The calling context will add newlines as needed
-        format!(
-            "\"\"\"{}\"\"\"\n",
-            description.replace("\"\"\"", "\\\"\"\"")
-        )
+        //
+        // A GraphQL block string defines exactly one escape sequence (`\"""`)
+        // and treats every other backslash as a literal, so backslashes must
+        // NOT be doubled here — doing so changes the value read back from the
+        // SDL. Only a value ending in `"` or `\` needs special handling, since
+        // it would otherwise merge with the closing delimiter and leave the
+        // string unterminated; those use the multi-line form.
+        let mut escaped = description.replace("\"\"\"", "\\\"\"\"");
+        if escaped.ends_with('"') || escaped.ends_with('\\') {
+            escaped = format!("\n{escaped}\n");
+        }
+        format!("\"\"\"{escaped}\"\"\"\n")
     } else {
         // Format as inline string without extra newlines: "description"
-        format!("\"{}\"\n", description.replace('"', "\\\""))
+        // An inline string *does* treat `\` as an escape introducer, so
+        // backslashes are escaped before the quotes. Without the first
+        // replacement a description ending in a backslash emitted an
+        // unterminated string.
+        let mut escaped = description.replace('\\', "\\\\");
+        escaped = escaped.replace('"', "\\\"");
+        format!("\"{escaped}\"\n")
     }
 }
 

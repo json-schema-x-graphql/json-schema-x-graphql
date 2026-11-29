@@ -127,20 +127,29 @@ function parseArguments(argsValue: unknown): OperationArgument[] {
  * Format a description as a GraphQL block string.
  *
  * Block strings are used for every description so that the text is emitted
- * verbatim.  Two GraphQL grammar rules have to be respected for the emitted
- * SDL to stay parseable:
+ * verbatim. In a GraphQL block string the *only* escape sequence is `\"""`
+ * (a backslash otherwise has no special meaning), so escaping backslashes is
+ * both unnecessary and wrong — it would emit `foo\bar` as `foo\\bar` and read
+ * back a different value.
  *
- * - a block string may not contain a triple quote, and the only escape the
- *   GraphQL grammar defines for block strings is `\"""`;
- * - a block string may not *end* with a double quote, because the closing
- *   delimiter would merge with it (`"""x""""` is unterminated) — such
- *   descriptions are emitted in the multi-line form instead.
+ * What does have to be handled is a value that would collide with the closing
+ * delimiter. `"""x\"""` and `"""x""""` are both unterminated, because the
+ * trailing `\` or `"` combines with the closing `"""`. Those descriptions are
+ * emitted in the multi-line form instead, where the value is followed by a
+ * newline and the delimiters sit on their own lines:
+ *
+ * - a block string may not contain a triple quote, so `"""` becomes `\"""`;
+ * - a block string may not *end* with a double quote or a backslash.
  */
 function formatDescription(desc: string): string {
   const trimmed = typeof desc === "string" ? desc.trim() : "";
   if (!trimmed) return "";
   const escaped = trimmed.replace(/"""/g, '\\"""');
-  if (escaped.includes("\n") || escaped.endsWith('"')) {
+  if (
+    escaped.includes("\n") ||
+    escaped.endsWith('"') ||
+    escaped.endsWith("\\")
+  ) {
     return `"""\n${escaped}\n"""`;
   }
   return `"""${escaped}"""`;

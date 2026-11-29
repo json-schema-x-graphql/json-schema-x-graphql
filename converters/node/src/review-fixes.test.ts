@@ -424,6 +424,43 @@ describe("#327 — field ordering is locale-independent", () => {
   });
 });
 
+describe("description escaping round-trips (parity with Rust)", () => {
+  // A GraphQL block string's only escape sequence is `\"""`; every other
+  // backslash is literal. An inline string, by contrast, treats `\` as an
+  // escape introducer. Getting either side wrong either changes the value on
+  // the way back or emits SDL that does not parse at all.
+  const roundTrip = (description: string) => {
+    const sdl = jsonSchemaToGraphQL({
+      type: "object",
+      "x-graphql-type-name": "Thing",
+      description,
+      properties: { a: { type: "string" } },
+    });
+    expect(() => parse(sdl)).not.toThrow();
+    const doc = parse(sdl);
+    return (doc.definitions[0] as any).description.value as string;
+  };
+
+  const cases: Array<[string, string]> = [
+    ["plain text", "plain text"],
+    ["an interior backslash", "path C:\\temp"],
+    ["a trailing backslash", "ends with a backslash \\"],
+    ["a trailing quote", 'ends with a quote "'],
+    ["a triple quote", 'has """ inside'],
+    ["a quote and backslash", 'mixed "\\" together'],
+  ];
+
+  it.each(cases)("round-trips a block description with %s", (_l, text) => {
+    // Long enough to exceed the 80-character block threshold.
+    const long = `${text} ${"padding".repeat(20)}`;
+    expect(roundTrip(long)).toBe(long);
+  });
+
+  it.each(cases)("round-trips an inline description with %s", (_l, text) => {
+    expect(roundTrip(text)).toBe(text);
+  });
+});
+
 describe("#397 — a root object type must be named", () => {
   it("refuses to invent `Root`, matching the Rust engine", () => {
     expect(() =>
