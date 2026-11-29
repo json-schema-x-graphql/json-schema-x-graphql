@@ -58,9 +58,7 @@ type Conditionalfield {
   taxId: String
 }
 
-"""
-A comprehensive test schema covering all JSON Schema features for round-trip validation
-"""
+"""A comprehensive test schema covering all JSON Schema features for round-trip validation"""
 type Complextestschema @auth @key(fields: "id") {
   "Unique identifier"
   id: ID!
@@ -86,7 +84,7 @@ type Complextestschema @auth @key(fields: "id") {
   phoneNumbers: [Phonenumbers]
   preferences: Preferences
   "Field that can be null"
-  nullableField: JSON
+  nullableField: String
   "Array with mixed types"
   mixedArray: [JSON]
   dateFields: Datefields
@@ -102,3 +100,4 @@ type Complextestschema @auth @key(fields: "id") {
 scalar Date
 scalar DateTime
 scalar Email
+scalar JSON

@@ -18,6 +18,7 @@ import { filterSdlDirectives, } from "./directive-filter.js";
 import { applyHints } from "./hints/index.js";
 export { filterSdlDirectives, ensureFederationDirectives, } from "./directive-filter.js";
 export * from "./hints/index.js";
+import { lintAll } from "./validation-lint.js";
 export { lintSchema, lintAll } from "./validation-lint.js";
 // ExtendedConverterOptions and others moved to interfaces.ts
 // NormalizedConverterOptions moved to interfaces.ts
@@ -672,10 +673,27 @@ function convertField(propName, schema, isRequired, context) {
     return `${description}${safeFieldName}${args}: ${typeRef}${directives}`;
 }
 // --- Type inference & $ref resolution ------------------------------------------
+/**
+ * Register and return the `JSON` fallback scalar.
+ *
+ * Used wherever a JSON Schema has no faithful GraphQL equivalent (combinators,
+ * depth overflow, untyped arrays and objects). The name is recorded in
+ * `usedScalars` so a matching `scalar JSON` declaration is emitted alongside it:
+ * referencing the type without declaring it produces invalid GraphQL
+ * (`Unknown type "JSON"`) and round-trips back through GraphQL → JSON Schema as
+ * a dangling `#/definitions/JSON` reference.
+ *
+ * Mirrors `json_scalar` in `converters/rust/src/json_to_graphql.rs`.
+ */
+function jsonScalar(context) {
+    context.usedScalars.add("JSON");
+    return "JSON";
+}
 function inferGraphQLType(schema, isRequired, context, depth = 0, nameHint) {
     const { options } = context;
     if (depth > options.maxDepth) {
-        return isRequired ? "JSON!" : "JSON";
+        const json = jsonScalar(context);
+        return isRequired ? `${json}!` : json;
     }
     // Check for field-level type override first, then type-level
     const explicitType = schema["x-graphql-field-type"] ||
@@ -713,7 +731,7 @@ function inferGraphQLType(schema, isRequired, context, depth = 0, nameHint) {
             const collapsedSchema = { ...schema, type: nonNullTypes[0] };
             return inferGraphQLType(collapsedSchema, false, context, depth, nameHint);
         }
-        return finalizeType("JSON", isRequired);
+        return finalizeType(jsonScalar(context), isRequired);
     }
     if (schema.oneOf &&
         Array.isArray(schema.oneOf) &&
@@ -733,7 +751,7 @@ function inferGraphQLType(schema, isRequired, context, depth = 0, nameHint) {
         }
     }
     if (schema.oneOf || schema.anyOf || schema.allOf) {
-        return finalizeType("JSON", isRequired);
+        return finalizeType(jsonScalar(context), isRequired);
     }
     if (schema.$ref) {
         const typeName = ensureReferencedType(schema.$ref, context);
@@ -752,7 +770,7 @@ function inferGraphQLType(schema, isRequired, context, depth = 0, nameHint) {
         case "boolean":
             return finalizeType("Boolean", isRequired);
         case "null":
-            return finalizeType("JSON", isRequired);
+            return finalizeType(jsonScalar(context), isRequired);
         case "array": {
             const items = schema.items ?? {};
             // Check for explicit list item nullability
@@ -780,7 +798,7 @@ function inferGraphQLType(schema, isRequired, context, depth = 0, nameHint) {
                 !schema.anyOf &&
                 !schema.allOf;
             if (shouldInline) {
-                return finalizeType("JSON", isRequired);
+                return finalizeType(jsonScalar(context), isRequired);
             }
             let typeName = getTypeName(schema, context, fallback);
             // If this is an anonymous nested object (uses the generic fallback),
@@ -793,7 +811,7 @@ function inferGraphQLType(schema, isRequired, context, depth = 0, nameHint) {
                 convertTypeDefinition(schema, typeName, context);
                 return finalizeType(typeName, isRequired);
             }
-            return finalizeType("JSON", isRequired);
+            return finalizeType(jsonScalar(context), isRequired);
         }
         default:
             return finalizeType("String", isRequired);
@@ -1127,6 +1145,32 @@ function detectFederationVersion(schema) {
     }
     return "NONE";
 }
+/**
+ * Maps a lint issue path ("$.properties.foo", "$.items[0].x-cost") to the
+ * Diagnostic path array (["properties","foo"], ["items","0","x-cost"]).
+ * The root "$" maps to [] (the issue sits at the schema root); null is
+ * reserved for diagnostics without a schema location (convert()'s catch path).
+ */
+function lintPathToDiagnosticPath(lintPath) {
+    const withoutRoot = lintPath.startsWith("$") ? lintPath.slice(1) : lintPath;
+    const rest = withoutRoot.startsWith(".") ? withoutRoot.slice(1) : withoutRoot;
+    if (rest === "")
+        return [];
+    return rest
+        .split(".")
+        .flatMap((segment) => segment.split(/[[\]]/))
+        .filter((segment) => segment.length > 0);
+}
+/** Maps a lint ValidationIssue onto the published Diagnostic contract. */
+function lintIssueToDiagnostic(issue) {
+    return {
+        severity: issue.severity === "error" ? "ERROR" : "WARNING",
+        kind: "JSON_SCHEMA_VALIDATION",
+        message: issue.message,
+        path: lintPathToDiagnosticPath(issue.path),
+        code: issue.validator,
+    };
+}
 export class Converter {
     async convert(input) {
         try {
@@ -1142,18 +1186,16 @@ export class Converter {
                 ...normalized,
                 federationVersion: resolvedFederation,
             };
-            const sdl = jsonSchemaToGraphQL(jsonSchema, resolvedOptions);
-            let output = sdl;
-            if (resolvedOptions.outputFormat === "AST_JSON") {
-                if (!sdl) {
-                    output = "null";
-                }
-                else {
-                    const ast = parse(sdl, { noLocation: true });
-                    output = JSON.stringify(ast);
-                }
-            }
-            const diagnostics = [];
+            // jsonSchemaToGraphQL already returns serialized AST JSON (or the
+            // literal "null" for empty output) when outputFormat is "AST_JSON";
+            // re-parsing that JSON text as SDL would always fail.
+            const output = jsonSchemaToGraphQL(jsonSchema, resolvedOptions);
+            // When validate is on (the default), lint the parsed schema and map the
+            // issues to Diagnostics, so the counts below — and failOnWarning —
+            // reflect real findings instead of an always-empty list.
+            const diagnostics = resolvedOptions.validate
+                ? lintAll(jsonSchema).map(lintIssueToDiagnostic)
+                : [];
             const warningCount = diagnostics.filter((d) => d.severity === "WARNING").length;
             const errorCount = diagnostics.filter((d) => d.severity === "ERROR").length;
             const success = errorCount === 0 &&

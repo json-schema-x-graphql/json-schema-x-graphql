@@ -84,7 +84,7 @@
       "$ref": "#/definitions/Preferences"
     },
     "nullable_field": {
-      "$ref": "#/definitions/JSON",
+      "type": "string",
       "x-graphql": {
         "fieldName": "nullableField"
       },
@@ -133,7 +133,11 @@
       "description": "Combined schema using allOf"
     }
   },
-  "required": ["id", "name", "email"],
+  "required": [
+    "id",
+    "name",
+    "email"
+  ],
   "$schema": "http://json-schema.org/draft-07/schema#",
   "definitions": {
     "Metadata": {
@@ -187,7 +191,11 @@
           "type": "string"
         }
       },
-      "required": ["street", "city", "country"]
+      "required": [
+        "street",
+        "city",
+        "country"
+      ]
     },
     "Phonenumbers": {
       "x-graphql": {
@@ -206,7 +214,10 @@
           "type": "boolean"
         }
       },
-      "required": ["type", "number"]
+      "required": [
+        "type",
+        "number"
+      ]
     },
     "Notifications": {
       "x-graphql": {
@@ -339,7 +350,9 @@
           }
         }
       },
-      "required": ["type"]
+      "required": [
+        "type"
+      ]
     },
     "Date": {
       "x-graphql": {
@@ -358,6 +371,13 @@
     "Email": {
       "x-graphql": {
         "typeName": "Email",
+        "kind": "scalar"
+      },
+      "type": "string"
+    },
+    "JSON": {
+      "x-graphql": {
+        "typeName": "JSON",
         "kind": "scalar"
       },
       "type": "string"

@@ -9,3 +9,6 @@ type Nullableunionedge {
   refNullUnion: Item
   rootSelfRef: Nullableunionedge
 }
+
+# Implied Scalars
+scalar JSON
