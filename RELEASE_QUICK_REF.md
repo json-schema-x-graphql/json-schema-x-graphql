@@ -4,10 +4,10 @@ Releases are cut by two workflows, with tool versions managed by **mise**
 (`mise install`), secrets gated by **gitleaks**, and changelogs/versions by
 **git-cliff**:
 
-| Workflow                | Trigger                      | Job                                                                                 |
-| ----------------------- | ---------------------------- | ----------------------------------------------------------------------------------- |
-| **Cut Release**         | every push to `main` (merge) | secret-scan → compute next version → sync versions + CHANGELOG → push tag           |
-| **Release and Publish** | tag push (`v*`)              | validate → build (binaries, WASM, SBOMs) → publish npm + crates.io → GitHub Release |
+| Workflow                | Trigger                                        | Job                                                                                  |
+| ----------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------ |
+| **Cut Release**         | every push to `main` (merge)                   | secret-scan → compute next version → sync versions + CHANGELOG → push tag → dispatch |
+| **Release and Publish** | dispatched by **Cut Release**, or a manual tag | validate → build (binaries, WASM, SBOMs) → publish npm + crates.io → GitHub Release  |
 
 ## The default flow: a new minor release on every merge
 
@@ -21,15 +21,19 @@ Nothing to remember — merge a PR to `main` and the release happens:
    - version files (`package.json`, `converters/{node,cli}/package.json`,
      `converters/rust/Cargo.toml`, `Cargo.lock`) are synced and
      `CHANGELOG.md` is regenerated with git-cliff,
-   - a `chore(release): vX.Y.Z [skip ci]` commit is pushed to `main` (best
-     effort — if branch protection blocks it, the tag lands directly on the
-     merge commit; publishing jobs re-sync versions from the tag),
-   - tag `vX.Y.Z` is pushed.
-3. The tag push triggers **Release and Publish**, which runs the full
-   quality gate, builds and attests binaries/WASM/SBOMs, publishes
-   `@json-schema-x-graphql/core` and `@json-schema-x-graphql/cli` to npm,
-   publishes the `json-schema-x-graphql` crate to crates.io, and creates
-   the GitHub Release with the git-cliff changelog.
+   - a `chore(release): vX.Y.Z [skip ci]` commit is pushed to `main` when
+     allowed; when branch protection blocks the branch push, the tag
+     carries the release commit instead (tag pushes aren't subject to
+     branch protection), so the synced versions + changelog always ship
+     with the tag,
+   - tag `vX.Y.Z` is pushed and **Release and Publish** is dispatched on
+     the tag (a manually pushed tag triggers it directly via its
+     tag-push event),
+3. **Release and Publish** runs the full quality gate, builds and attests
+   binaries/WASM/SBOMs, publishes `@json-schema-x-graphql/core` and
+   `@json-schema-x-graphql/cli` to npm, publishes the
+   `json-schema-x-graphql` crate to crates.io, and creates the GitHub
+   Release with the git-cliff changelog.
 
 All published artifacts share **one version**: the repo release version.
 
@@ -107,13 +111,13 @@ curl -s https://crates.io/api/v1/crates/json-schema-x-graphql | jq .crate.max_ve
 
 ## Troubleshooting
 
-| Symptom                                        | Fix                                                                                                                                                                                                                   |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Cut Release** failed at gitleaks             | Treat it as a real leak until proven otherwise: rotate the credential, purge/rewrite if needed, add a narrowly-scoped allowlist entry in `.gitleaks.toml` if it's a fixture false positive, then re-run the workflow. |
-| Tag was cut but **Release and Publish** failed | Re-run the failed workflow run (the tag guard makes re-runs safe). The `validate` job re-runs the full test suite — a red suite blocks releases by design.                                                            |
-| npm/crates.io publish failed                   | `NPM_TOKEN`/`CARGO_TOKEN` missing or expired. Fix the secret, then re-run.                                                                                                                                            |
-| Two merges landed at once                      | Each gets its own tag — the runs serialize via the `cut-release` concurrency group.                                                                                                                                   |
-| Version files drifted from the tag             | Expected when branch protection blocks the release commit; the publish jobs sync versions from the tag. Running `node scripts/release/sync-version.mjs <tag-version>` locally fixes the drift.                        |
+| Symptom                                        | Fix                                                                                                                                                                                                                               |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Cut Release** failed at gitleaks             | Treat it as a real leak until proven otherwise: rotate the credential, purge/rewrite if needed, add a narrowly-scoped allowlist entry in `.gitleaks.toml` if it's a fixture false positive, then re-run the workflow.             |
+| Tag was cut but **Release and Publish** failed | Re-run the failed workflow run (the tag guard makes re-runs safe). The `validate` job re-runs the full test suite — a red suite blocks releases by design.                                                                        |
+| npm/crates.io publish failed                   | `NPM_TOKEN`/`CARGO_TOKEN` missing or expired. Fix the secret, then re-run.                                                                                                                                                        |
+| Two merges landed at once                      | Each gets its own tag — the runs serialize via the `cut-release` concurrency group.                                                                                                                                               |
+| Version files drifted from the tag             | Only possible when a tag points directly at a merge commit (e.g. the re-run path). The publish jobs sync versions from the tag regardless. Running `node scripts/release/sync-version.mjs <tag-version>` locally fixes the drift. |
 
 ## Rollback
 

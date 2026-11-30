@@ -31,6 +31,11 @@ on:
 
 permissions:
   contents: write
+  # actions: write lets this workflow dispatch "Release and Publish" on the
+  # tag it just pushed (GITHUB_TOKEN tag pushes do not trigger on:push
+  # events — GitHub's anti-recursion rule — so the pipeline is started
+  # explicitly instead).
+  actions: write
 
 concurrency:
   # Never cancel: merges that queue up while a release is being cut each
@@ -115,6 +120,7 @@ jobs:
         env:
           NEXT_VERSION: ${{ steps.version.outputs.version }}
           NEXT_TAG: ${{ steps.version.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
@@ -141,9 +147,12 @@ jobs:
             if git push origin "HEAD:refs/heads/main"; then
               echo "Pushed release commit ${TARGET_SHA} to main."
             else
-              echo "::warning::Could not push the release commit to main (branch protection?); tagging ${GITHUB_SHA} directly. Publishing jobs sync versions from the tag, so the release is unaffected."
-              git reset --hard "${GITHUB_SHA}"
-              TARGET_SHA="${GITHUB_SHA}"
+              # Branch protection guards refs/heads/main but not tag
+              # pushes: the tag push below uploads the release commit
+              # (with synced versions + changelog) even though it never
+              # lands on the branch. Publishing jobs sync versions from
+              # the tag, so the release is unaffected.
+              echo "::warning::Could not push the release commit to main (branch protection?); the tag will carry the release commit ${TARGET_SHA} instead."
             fi
           else
             echo "Version files already at ${NEXT_VERSION}; tagging ${TARGET_SHA} directly."
@@ -151,6 +160,13 @@ jobs:
 
           git tag -a "${NEXT_TAG}" -m "Release ${NEXT_TAG}" "${TARGET_SHA}"
           git push origin "refs/tags/${NEXT_TAG}"
+
+          # GITHUB_TOKEN tag pushes don't fire on:push events (GitHub's
+          # anti-recursion rule), so start the release pipeline explicitly.
+          # A tag pushed manually (with a user/App token) instead triggers
+          # "Release and Publish" directly via its tag-push event.
+          gh workflow run release.yml --ref "${NEXT_TAG}" \
+            -f version="${NEXT_VERSION}" -f dry_run=false
 
       - name: Summary
         if: steps.version.outputs.skip != 'true'
@@ -164,6 +180,6 @@ jobs:
             echo "- Secret scan: clean (gitleaks)"
             echo "- Changelog: regenerated via git-cliff"
             echo
-            echo "The tag push triggers **Release and Publish**, which validates, builds,"
-            echo "publishes to npm + crates.io, and creates the GitHub Release."
+            echo "\"Release and Publish\" has been dispatched on the tag to validate,"
+            echo "build, publish to npm + crates.io, and create the GitHub Release."
           } >> "$GITHUB_STEP_SUMMARY"
