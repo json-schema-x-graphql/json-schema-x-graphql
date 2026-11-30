@@ -23,11 +23,15 @@ This project uses a fully automated, tag-driven publishing pipeline:
    - Gates on a full-history **gitleaks** secret scan
    - Cuts the next **minor** version by policy (latest `v*` tag + minor bump)
    - Syncs version files and regenerates `CHANGELOG.md` with **git-cliff**
-   - Pushes the `vX.Y.Z` tag (plus a `chore(release)` commit when possible)
+   - Pushes the `vX.Y.Z` tag (plus a `chore(release)` commit — to `main`
+     when allowed, otherwise carried by the tag, since tag pushes aren't
+     subject to branch protection) and dispatches the release pipeline
    - Dispatchable for deliberate **major**/**patch** releases
 
 2. **Release and Publish** (`.github/workflows/release.yml`)
-   - Triggered by the tag push
+   - Triggered by **Cut Release**'s dispatch, or directly by a `v*` tag
+     pushed manually (GITHUB_TOKEN tag pushes can't trigger workflows —
+     GitHub's anti-recursion rule — so the workflow dispatches it)
    - Runs the full quality gate (fmt, clippy, tests, lint, typecheck)
    - Builds binaries, WASM bundles, and SBOMs; attests build provenance
    - Publishes to npm and crates.io simultaneously
@@ -76,7 +80,7 @@ Every merge to `main` cuts a new **minor** release automatically:
 
 ```
 PR merge → Cut Release (gitleaks gate → git-cliff changelog → tag)
-        → tag push → Release and Publish (validate → build → publish)
+        → dispatch → Release and Publish (validate → build → publish)
 ```
 
 **What happens:**
