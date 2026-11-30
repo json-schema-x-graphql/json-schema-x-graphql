@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Explicit version to release (must match an existing release-please PR, e.g. 2.1.0). Leave blank for tag-driven runs."
+        description: "Explicit semver to release (e.g. 3.0.0 or 3.0.0-rc.1). Leave blank for tag-driven runs (or to preview the next minor as a dry run)."
         required: false
         type: string
       dry_run:
@@ -23,6 +23,12 @@ permissions:
   pull-requests: write
   id-token: write
   attestations: write
+
+concurrency:
+  # Serialize releases: two tags landing close together must not
+  # publish or create GitHub Releases concurrently.
+  group: release-and-publish
+  cancel-in-progress: false
 
 env:
   RUST_BACKTRACE: 1
@@ -138,6 +144,7 @@ jobs:
         with:
           persist-credentials: true
           fetch-depth: 0
+          fetch-tags: true
 
       - name: Resolve version
         id: resolve-version
@@ -155,9 +162,21 @@ jobs:
             VERSION="${BASH_REMATCH[1]}"
             TAG="${GITHUB_REF_NAME}"
           else
-            VERSION="$(jq -r '.["."]' .release-please-manifest.json)"
+            # No tag and no explicit version: preview the next minor from
+            # the latest tag (dispatch runs without a version stay dry-run).
+            LATEST_TAG="$(git tag -l 'v*' --sort=-v:refname | head -n 1)"
+            if [[ -z "${LATEST_TAG}" ]]; then
+              echo "::error::No v* tags found and no version given."
+              exit 1
+            fi
+            BASE="${LATEST_TAG#v}"
+            if ! [[ "${BASE}" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
+              echo "::error::Latest tag ${LATEST_TAG} is not semver."
+              exit 1
+            fi
+            VERSION="${BASH_REMATCH[1]}.$((BASH_REMATCH[2] + 1)).0"
             TAG="v${VERSION}"
-            DRY='true'  # require explicit dispatch for non-tag runs
+            DRY='true'
           fi
           echo "version=${VERSION}" >> $GITHUB_OUTPUT
           echo "tag=${TAG}" >> $GITHUB_OUTPUT
@@ -204,6 +223,13 @@ jobs:
           echo "sbom=${SBOM_DIR}" >> $GITHUB_OUTPUT
           echo "hash=${HASH_DIR}" >> $GITHUB_OUTPUT
           echo "bin=${BINARY_DIR}" >> $GITHUB_OUTPUT
+
+      # Keep every published artifact (npm packages, crate, lockfile) at the
+      # release version. When the release commit already landed via
+      # "Cut Release" this is a no-op; otherwise (tag-only release) it
+      # guarantees the built and published versions match the tag.
+      - name: Sync version files to ${{ steps.resolve-version.outputs.version }}
+        run: node scripts/release/sync-version.mjs "${{ steps.resolve-version.outputs.version }}"
 
       # ---- Rust (jxql) ----
       - name: Build jxql release binary (gnu)
@@ -415,6 +441,11 @@ jobs:
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
 
+      # Sync package versions to the tag (no-op when the release commit
+      # landed; required when the tag points directly at a merge commit).
+      - name: Sync version files to ${{ needs.build.outputs.version }}
+        run: node scripts/release/sync-version.mjs "${{ needs.build.outputs.version }}"
+
       - name: Publish ${{ matrix.package.name }}
         working-directory: ${{ matrix.package.dir }}
         run: pnpm publish --provenance --access public --no-git-checks
@@ -440,13 +471,25 @@ jobs:
         with:
           toolchain: stable
 
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      # Sync Cargo.toml/Cargo.lock (and the npm manifests) to the tag so the
+      # crate publishes at the release version even when the release commit
+      # could not be pushed to main. --allow-dirty covers that same case: the
+      # only working-tree change is this deterministic version sync.
+      - name: Sync version files to ${{ needs.build.outputs.version }}
+        run: node scripts/release/sync-version.mjs "${{ needs.build.outputs.version }}"
+
       - name: Publish crate to crates.io
         working-directory: converters/rust
         run: |
           set -euo pipefail
           # dry-run once to surface packaging issues, then publish
           cargo publish --dry-run --locked --allow-dirty
-          cargo publish --locked
+          cargo publish --locked --allow-dirty
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_TOKEN }}
 
@@ -466,6 +509,7 @@ jobs:
         with:
           persist-credentials: true
           fetch-depth: 0
+          fetch-tags: true
 
       - name: Download release assets artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -499,13 +543,27 @@ jobs:
             release-assets/binaries/node/cli/index.mjs
             release-assets/binaries/wasm/json_schema_x_graphql_bg.wasm
 
+      - name: Install git-cliff (mise)
+        # Release notes are generated by the same pinned tool that
+        # maintains CHANGELOG.md (see .mise.toml).
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          install_args: git-cliff
+
       - name: Build release notes
         shell: bash
         run: |
           set -euo pipefail
           VERSION="${{ needs.build.outputs.version }}"
+          TAG="v${VERSION}"
+          # Conventional-commit changelog for exactly this release: the
+          # commit range between the previous v* tag and this one.
+          PREV_TAG="$(git tag -l 'v*' --sort=-v:refname | awk -v tag="${TAG}" 'found { print; exit } $0 == tag { found=1 }')"
+          RANGE="${PREV_TAG:+${PREV_TAG}..}${TAG}"
           {
             echo "## json-schema-x-graphql ${VERSION}"
+            echo
+            mise exec git-cliff -- git-cliff "${RANGE}" --strip all
             echo
             echo "### Downloads"
             echo

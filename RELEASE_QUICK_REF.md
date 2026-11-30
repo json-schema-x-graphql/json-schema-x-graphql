@@ -1,158 +1,148 @@
 # Quick Release Reference
 
-## One-Command Release
+Releases are cut by two workflows, with tool versions managed by **mise**
+(`mise install`), secrets gated by **gitleaks**, and changelogs/versions by
+**git-cliff**:
+
+| Workflow                | Trigger                      | Job                                                                                 |
+| ----------------------- | ---------------------------- | ----------------------------------------------------------------------------------- |
+| **Cut Release**         | every push to `main` (merge) | secret-scan → compute next version → sync versions + CHANGELOG → push tag           |
+| **Release and Publish** | tag push (`v*`)              | validate → build (binaries, WASM, SBOMs) → publish npm + crates.io → GitHub Release |
+
+## The default flow: a new minor release on every merge
+
+Nothing to remember — merge a PR to `main` and the release happens:
+
+1. The PR merges to `main`.
+2. **Cut Release** runs:
+   - `gitleaks` scans the full git history (a leak blocks the release),
+   - the next version is computed from the latest `v*` tag
+     (**minor** bump by policy: `v2.2.0` → `v2.3.0`),
+   - version files (`package.json`, `converters/{node,cli}/package.json`,
+     `converters/rust/Cargo.toml`, `Cargo.lock`) are synced and
+     `CHANGELOG.md` is regenerated with git-cliff,
+   - a `chore(release): vX.Y.Z [skip ci]` commit is pushed to `main` (best
+     effort — if branch protection blocks it, the tag lands directly on the
+     merge commit; publishing jobs re-sync versions from the tag),
+   - tag `vX.Y.Z` is pushed.
+3. The tag push triggers **Release and Publish**, which runs the full
+   quality gate, builds and attests binaries/WASM/SBOMs, publishes
+   `@json-schema-x-graphql/core` and `@json-schema-x-graphql/cli` to npm,
+   publishes the `json-schema-x-graphql` crate to crates.io, and creates
+   the GitHub Release with the git-cliff changelog.
+
+All published artifacts share **one version**: the repo release version.
+
+## Releasing a MAJOR version (documented workflow)
+
+Majors are deliberate — they are **never** cut automatically.
+
+1. Confirm `main` is green and the breaking changes you want to ship are
+   already merged.
+2. GitHub → **Actions** → **Cut Release** → **Run workflow** →
+   bump: **`major`** → **Run workflow**.
+3. That cuts `vX.0.0` through exactly the same gated pipeline as the
+   automatic flow (gitleaks → git-cliff changelog → tag → publish).
+4. Edit the GitHub Release body to add migration notes for breaking
+   changes, and announce the major.
+
+Equivalent manual path (from a clean clone):
 
 ```bash
-# The release workflow handles everything automatically:
-# 1. Run tests
-# 2. Bump version (patch/minor/major)
-# 3. Update CHANGELOG.md
-# 4. Publish to npm
-# 5. Publish to crates.io
-# 6. Create GitHub Release
+git checkout main && git pull
+# Replace 3.0.0 with your next major:
+git tag -a v3.0.0 -m "Release v3.0.0"
+git push origin v3.0.0   # triggers Release and Publish
 ```
 
-## Trigger Release (4 Steps)
+When to cut a major: any change since the last major that a consumer can
+depend on breaks — npm package APIs, the crate's public API, CLI flags, or
+converter output contracts.
 
-1. **Go to**: GitHub → Actions → "Release and Publish"
-2. **Click**: "Run workflow"
-3. **Select**: version bump type (patch/minor/major)
-4. **Click**: "Run workflow"
-5. **Done**: Workflow handles the rest!
+### Patch releases
 
-## Before Each Release
+Same dispatch, but bump: **`patch`** — use for hotfixes already merged to
+`main` (e.g. after reverting a bad change).
+
+## Skipping a release
+
+Include **`[skip release]`** in the merge commit message to land a change
+without cutting a release. (`[skip ci]` also works but skips _all_
+workflows for that push.)
+
+## Local release tooling (mise-managed)
 
 ```bash
-# Verify tests pass locally
-npm test
-cargo test
+mise install          # node, python, rust + gitleaks, git-cliff (pinned)
 
-# Check git is clean
-git status
+# Preview the changelog for the next release
+mise exec git-cliff -- git-cliff --unreleased
 
-# Ensure on latest main
-git pull origin main
+# Scan for secrets (same rules as the release gate)
+mise exec gitleaks -- gitleaks detect --source . --config .gitleaks.toml
+
+# Verify all version files agree (used by CI before publishing)
+node scripts/release/sync-version.mjs <version> --check
 ```
 
-## Monitor Release
+gitleaks also runs as a pre-commit hook (see `prek.toml`) on staged
+changes.
 
-Watch the workflow run → Check artifacts:
+## Required secrets (GitHub Settings → Actions)
+
+- `NPM_TOKEN` — npm automation token, for `@json-schema-x-graphql/*`
+- `CARGO_TOKEN` — crates.io API token, for the `json-schema-x-graphql` crate
+
+Both publish jobs are `continue-on-error`: a missing token fails the
+publish but still creates the GitHub Release with binaries.
+
+## Monitoring a release
 
 ```bash
-# npm package
-npm view json-schema-x-graphql
-
-# Cargo crate
-cargo search json-schema-x-graphql
-
-# GitHub Release
-https://github.com/json-schema-x-graphql/json-schema-x-graphql/releases
+gh run watch            # or watch "Cut Release" / "Release and Publish" on GitHub
+gh release list
+npm view @json-schema-x-graphql/core versions | tail
+curl -s https://crates.io/api/v1/crates/json-schema-x-graphql | jq .crate.max_version
 ```
 
-## Required Secrets (GitHub Settings)
+## Troubleshooting
 
-✅ `NPM_TOKEN` - from https://www.npmjs.com/settings/~/tokens  
-✅ `CARGO_TOKEN` - from https://crates.io/me → API Tokens
+| Symptom                                        | Fix                                                                                                                                                                                                                   |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Cut Release** failed at gitleaks             | Treat it as a real leak until proven otherwise: rotate the credential, purge/rewrite if needed, add a narrowly-scoped allowlist entry in `.gitleaks.toml` if it's a fixture false positive, then re-run the workflow. |
+| Tag was cut but **Release and Publish** failed | Re-run the failed workflow run (the tag guard makes re-runs safe). The `validate` job re-runs the full test suite — a red suite blocks releases by design.                                                            |
+| npm/crates.io publish failed                   | `NPM_TOKEN`/`CARGO_TOKEN` missing or expired. Fix the secret, then re-run.                                                                                                                                            |
+| Two merges landed at once                      | Each gets its own tag — the runs serialize via the `cut-release` concurrency group.                                                                                                                                   |
+| Version files drifted from the tag             | Expected when branch protection blocks the release commit; the publish jobs sync versions from the tag. Running `node scripts/release/sync-version.mjs <tag-version>` locally fixes the drift.                        |
 
-## Conventional Commits Cheat Sheet
+## Rollback
 
-```
-feat: new feature          → bump MINOR
-fix: bug fix              → bump PATCH
-perf: performance         → bump PATCH
-docs: documentation      → no bump
-chore: dependencies      → no bump
-feat!: breaking change   → bump MAJOR
-```
+You cannot unpublish npm/crates.io artifacts, but you _can_ stop the damage:
 
-## Two Methods to Release
+1. Revert the bad change on `main` (`git revert`, merge the revert PR —
+   this cuts a new minor containing the revert).
+2. For an urgent fix without waiting for the next merge, dispatch
+   **Cut Release** with bump: `patch`.
+3. Mark a bad GitHub Release as a prerelease/yank discussion in its notes;
+   `cargo yank` and `npm deprecate` are available for the registries.
 
-### Method 1: Manual (Full Control)
+## Conventional commits cheat sheet
 
-```
-1. Go to Actions → Release and Publish
-2. Select version bump
-3. Run
-```
-
-### Method 2: Automated (Recommended)
+Commits feed the git-cliff changelog (`cliff.toml`):
 
 ```
-1. Commits get analyzed automatically
-2. Release-Please creates PR with changelog
-3. Review and merge PR
-4. Trigger Release workflow to publish
+feat: new feature          → changelog "Features"
+fix: bug fix               → changelog "Bug Fixes"
+feat!:/fix!: breaking      → changelog "breaking" marker
+docs/chore/ci/refactor     → grouped, never released on their own
+chore(release): vX.Y.Z     → excluded from the changelog
 ```
 
-## Common Issues
+Version **bumps are policy-driven, not commit-driven**: every merge cuts a
+minor; majors and patches are dispatched deliberately (see above).
 
-| Issue                        | Solution                       |
-| ---------------------------- | ------------------------------ |
-| `401 Unauthorized` (npm)     | Check NPM_TOKEN in secrets     |
-| `403 Forbidden` (npm)        | Verify account permissions     |
-| `token not provided` (cargo) | Check CARGO_TOKEN in secrets   |
-| Workflow hangs               | Check npm/crates.io status     |
-| Version mismatch             | Workflow auto-syncs both files |
+## Full documentation
 
-## Rollback a Bad Release
-
-```
-# Create a new patch release with revert commit
-git revert <bad-commit-hash>
-git push origin main
-
-# Then trigger Release workflow again
-# This creates a new patch with the revert
-```
-
-## Emergency Hotfix Release
-
-```bash
-# 1. Create bugfix on main
-# 2. Commit: "fix: critical bug in X"
-# 3. Push to main
-# 4. Go to Actions → Release and Publish
-# 5. Select "patch"
-# 6. Done!
-```
-
-## What the Workflow Does
-
-✅ Checks out code  
-✅ Runs Rust tests + linting  
-✅ Runs Node tests + linting  
-✅ Builds WASM  
-✅ Calculates new version  
-✅ Updates package.json + Cargo.toml  
-✅ Generates CHANGELOG from commits  
-✅ Commits version bump  
-✅ Creates git tag  
-✅ Publishes to npm  
-✅ Publishes to crates.io  
-✅ Creates GitHub Release with changelog
-
-## Full Documentation
-
-See `PUBLISHING.md` for:
-
-- Detailed step-by-step process
-- How to write conventional commits
-- Troubleshooting guide
-- FAQ
-
-## Useful Commands
-
-```bash
-# Check npm package
-npm view json-schema-x-graphql versions
-
-# Check Cargo crate
-curl https://crates.io/api/v1/crates/json-schema-x-graphql
-
-# List recent releases
-git tag --sort=-version:refname | head -10
-```
-
----
-
-**Need help?** See PUBLISHING.md for full documentation.
+See `PUBLISHING.md` for the detailed publishing guide, and
+`.github/workflows/cut-release.yml` + `.github/workflows/release.yml` for
+the pipeline definitions.

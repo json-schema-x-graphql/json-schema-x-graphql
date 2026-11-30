@@ -16,20 +16,25 @@ This document explains how to publish releases of json-schema-x-graphql to npm, 
 
 ## Overview
 
-This project uses a two-pronged publishing strategy:
+This project uses a fully automated, tag-driven publishing pipeline:
 
-1. **Manual Release Workflow** (`.github/workflows/release.yml`)
-   - Triggered manually via GitHub Actions
-   - Provides complete control over version bumping
-   - Updates package.json, Cargo.toml, CHANGELOG.md
+1. **Cut Release** (`.github/workflows/cut-release.yml`)
+   - Runs on **every push to `main`** (i.e. every merged PR)
+   - Gates on a full-history **gitleaks** secret scan
+   - Cuts the next **minor** version by policy (latest `v*` tag + minor bump)
+   - Syncs version files and regenerates `CHANGELOG.md` with **git-cliff**
+   - Pushes the `vX.Y.Z` tag (plus a `chore(release)` commit when possible)
+   - Dispatchable for deliberate **major**/**patch** releases
+
+2. **Release and Publish** (`.github/workflows/release.yml`)
+   - Triggered by the tag push
+   - Runs the full quality gate (fmt, clippy, tests, lint, typecheck)
+   - Builds binaries, WASM bundles, and SBOMs; attests build provenance
    - Publishes to npm and crates.io simultaneously
-   - Creates GitHub Release with changelog
+   - Creates the GitHub Release with the git-cliff changelog
 
-2. **Automated Release-Please** (`.github/workflows/release-please.yml`)
-   - Automatically creates release PRs based on commits
-   - Uses conventional commits to determine version bumps
-   - Provides a review step before publishing
-   - Complements the manual workflow
+Tool versions for the pipeline (gitleaks, git-cliff, node, python, rust)
+are pinned in `.mise.toml` and installed via mise in CI.
 
 ## Prerequisites
 
@@ -52,6 +57,10 @@ This project uses a two-pronged publishing strategy:
 ### Local Setup (if publishing manually)
 
 ```bash
+# One-time: install the pinned toolchain (node, python, rust, gitleaks,
+# git-cliff, ...) — see .mise.toml
+mise install
+
 # Set up npm authentication
 npm login
 
@@ -61,56 +70,49 @@ cargo login
 
 ## Publishing Methods
 
-### Method 1: Manual Release (Recommended for Patch/Emergency Releases)
+### Method 1: Automatic (the default — nothing to do)
 
-Trigger the workflow via GitHub Actions UI:
+Every merge to `main` cuts a new **minor** release automatically:
 
-1. Go to: **Actions** → **Release and Publish**
+```
+PR merge → Cut Release (gitleaks gate → git-cliff changelog → tag)
+        → tag push → Release and Publish (validate → build → publish)
+```
+
+**What happens:**
+
+1. ✅ gitleaks scans the full git history for leaked secrets
+2. ✅ Next minor version computed from the latest `v*` tag
+3. ✅ `package.json`, `converters/{node,cli}/package.json`,
+   `converters/rust/Cargo.toml`, and `Cargo.lock` synced to the version
+4. ✅ CHANGELOG.md regenerated with git-cliff
+5. ✅ Tag `vX.Y.Z` pushed → the full publish pipeline runs
+
+Use `[skip release]` in a merge commit to land a change without a release.
+
+### Method 2: Deliberate major or patch release
+
+Majors (and patch hotfixes) are dispatched by a human — they are never cut
+automatically:
+
+1. Go to: **Actions** → **Cut Release**
 2. Click **Run workflow**
-3. Select version bump type:
-   - `patch` - Bug fixes (2.0.0 → 2.0.1)
-   - `minor` - New features (2.0.0 → 2.1.0)
-   - `major` - Breaking changes (2.0.0 → 3.0.0)
+3. Select bump type:
+   - `minor` — next feature release (same as the automatic path)
+   - `patch` — hotfix release
+   - `major` — breaking release (`vX.0.0`)
 4. Click **Run workflow**
 
-**What happens:**
+The rest of the pipeline (gate, changelog, tag, build, publish) is
+identical to the automatic flow. Add migration notes to the GitHub
+Release body for majors.
 
-1. ✅ Runs all tests (Rust + Node)
-2. ✅ Calculates new version
-3. ✅ Updates `package.json` and `Cargo.toml`
-4. ✅ Generates CHANGELOG entries from commits
-5. ✅ Commits version bump
-6. ✅ Creates git tag
-7. ✅ Publishes to npm
-8. ✅ Publishes to crates.io
-9. ✅ Creates GitHub Release
+### Method 3: Arbitrary version / dry run
 
-### Method 2: Automated Release-Please (Recommended for Regular Releases)
+**Actions** → **Release and Publish** → **Run workflow** accepts:
 
-Release-Please automatically creates release PRs:
-
-1. **Automatic**: Every push to `main` branch
-2. **Manual**: Go to **Actions** → **Release Please** → **Run workflow**
-
-**What happens:**
-
-1. ✅ Analyzes commits since last release
-2. ✅ Determines version bump (based on conventional commits)
-3. ✅ Creates a release PR with:
-   - Updated versions in package.json and Cargo.toml
-   - Updated CHANGELOG.md
-   - Proposed tag and release notes
-4. ✅ When PR is merged, it's ready to publish
-5. ✅ Manually trigger the **Release and Publish** workflow to publish
-
-**Recommended Flow:**
-
-```
-1. Merge feature PRs to main with conventional commits
-2. Release-Please creates a release PR
-3. Review and merge the release PR
-4. Manually trigger Release and Publish workflow
-```
+- `version` — an explicit semver to release (e.g. `3.0.0`)
+- `dry_run` — run every step but skip publishing and the GitHub Release
 
 ---
 
@@ -118,7 +120,8 @@ Release-Please automatically creates release PRs:
 
 ### Step 1: Prepare Commits
 
-Ensure all commits follow conventional commits format:
+Ensure all commits follow conventional commits format (they feed the
+changelog):
 
 ```
 feat(converter): add support for union types
@@ -126,26 +129,15 @@ fix(wasm): correct field nullability handling
 docs(spec): update federation guide
 ```
 
-### Step 2: Create Release PR (Optional but Recommended)
+### Step 2: Merge to main
 
-If using Release-Please:
+Merge the PR. **Cut Release** tags the release automatically. For a major,
+dispatch **Cut Release** with bump `major` (see Method 2 above).
 
-1. Wait for Release-Please to create a PR
-2. Review the proposed changes
-3. Approve and merge
+### Step 3: Monitor the release pipeline
 
-### Step 3: Trigger Release Workflow
-
-Via GitHub Actions UI:
-
-1. Go to: **Actions** → **Release and Publish**
-2. Click **Run workflow**
-3. Select version bump type
-4. Confirm
-
-### Step 4: Monitor the Release
-
-Watch the workflow run and verify:
+Watch **Cut Release** and then **Release and Publish** on the Actions tab,
+and verify:
 
 ```bash
 # Check npm package
@@ -282,27 +274,24 @@ fix!: change behavior of field resolution
 
 **Issue**: package.json and Cargo.toml have different versions
 
-- **Fix**: Ensure both files are committed before running release
-- **Fix**: Release workflow should keep them in sync
+- **Fix**: The release pipeline syncs them via `scripts/release/sync-version.mjs` before publishing; to fix local drift, run `node scripts/release/sync-version.mjs <version> --check` and re-run without `--check`
 
 ### CHANGELOG Conflicts
 
 **Issue**: CHANGELOG.md merge conflicts
 
-- **Fix**: Resolve conflicts manually before merging release PR
-- **Fix**: Ensure only release workflow updates CHANGELOG.md
+- **Fix**: Accept either side and let the next **Cut Release** run regenerate the file — git-cliff rewrites it deterministically from git history
 
 ---
 
 ## Release Checklist
 
-Before releasing, verify:
+Before a release ships (the pipeline verifies all of this automatically):
 
-- [ ] All tests pass (`npm run test`, `cargo test`)
-- [ ] No uncommitted changes (`git status`)
-- [ ] Latest version of `main` branch (`git pull`)
-- [ ] CHANGELOG.md looks correct
-- [ ] package.json and Cargo.toml versions match
+- [ ] All tests pass (Rust + Node)
+- [ ] gitleaks scan is clean (a leak blocks **Cut Release**)
+- [ ] CHANGELOG.md regenerated for the tag (git-cliff)
+- [ ] package.json + Cargo.toml + Cargo.lock at the tag version
 - [ ] npm and Cargo tokens are valid
 - [ ] No security issues in dependencies
 
@@ -310,18 +299,19 @@ Before releasing, verify:
 
 ## Version Numbering
 
-This project follows **Semantic Versioning** (SemVer):
+This project follows **Semantic Versioning** (SemVer), with one policy on
+top: **every merge to `main` cuts a minor release**.
 
-- **MAJOR.MINOR.PATCH** (e.g., 2.0.1)
-- **MAJOR**: Breaking changes
-- **MINOR**: New features (backward compatible)
-- **PATCH**: Bug fixes (backward compatible)
+- **MAJOR.MINOR.PATCH** (e.g., 2.3.0)
+- **MINOR**: cut automatically on every merge to `main`
+- **MAJOR**: cut deliberately by dispatching **Cut Release** with bump `major`
+- **PATCH**: cut deliberately by dispatching **Cut Release** with bump `patch`
 
 Examples:
 
-- 2.0.0 → 2.0.1 (patch: bug fix)
-- 2.0.0 → 2.1.0 (minor: new feature)
-- 2.0.0 → 3.0.0 (major: breaking change)
+- v2.2.0 → v2.3.0 (merge lands: automatic minor)
+- v2.3.0 → v3.0.0 (breaking release: dispatched major)
+- v3.0.0 → v3.0.1 (hotfix already on main: dispatched patch)
 
 ---
 
@@ -329,18 +319,20 @@ Examples:
 
 ### Changelog Integration
 
-The changelog is automatically generated from commits using:
+The changelog is generated by **git-cliff** (`cliff.toml`) from
+conventional commits:
 
-- **conventional-changelog** for formatting
-- **@semantic-release** plugins for changelog generation
+- `CHANGELOG.md` is regenerated on every **Cut Release** run
+- The same section is embedded in the GitHub Release body
+- Re-running the release never duplicates entries (deterministic regeneration)
 
 ### GitHub Release Notes
 
 Release notes include:
 
-- Generated changelog from commits
-- Links to related PRs and issues
-- Contributors list
+- The git-cliff changelog section for the release
+- Download links with SHA-256 checksums (binaries, WASM, Node bundles)
+- CycloneDX/SPDX SBOMs and signed build-provenance attestations
 
 ### npm Packages
 
@@ -369,16 +361,16 @@ The Cargo package `json-schema-x-graphql` includes:
 ## FAQ
 
 **Q: How often should we release?**
-A: No fixed schedule. Release when there are significant changes (features, fixes, or important updates).
+A: Every merge to `main` releases automatically. Use `[skip release]` on merges that shouldn't ship.
 
 **Q: Can I release multiple times a day?**
-A: Yes, follow the same process for each release.
+A: Yes — every merge gets its own tag, serialized by the `cut-release` concurrency group.
 
 **Q: What if I need to revert a release?**
-A: Create a new patch release with the revert commit.
+A: Revert the change on `main` (the merge cuts a new minor containing the revert), or dispatch a `patch` bump for an urgent fix. Registries can't be unpublished; use `cargo yank` / `npm deprecate` if needed.
 
 **Q: How do I release a pre-release (alpha, beta)?**
-A: Pre-releases are not currently configured in the documented Release-Please setup. If you need one, use the manual release process or add and document prerelease branch/workflow configuration before relying on it.
+A: Dispatch **Release and Publish** with an explicit `version` like `3.0.0-rc.1` (the sync script accepts full semver, including prerelease suffixes). Tag it manually beforehand if you want the tag to point at a specific commit.
 
 **Q: Can I manually push to npm without using the workflow?**
 A: Not recommended. Use the workflow to ensure:
@@ -394,7 +386,9 @@ A: Not recommended. Use the workflow to ensure:
 
 - [Conventional Commits](https://www.conventionalcommits.org/)
 - [Semantic Versioning](https://semver.org/)
-- [Release-Please Documentation](https://github.com/googleapis/release-please)
+- [git-cliff Documentation](https://git-cliff.org/)
+- [gitleaks Documentation](https://github.com/gitleaks/gitleaks)
+- [mise Documentation](https://mise.jdx.dev/)
 - [npm Publishing Guide](https://docs.npmjs.com/packages-and-modules/contributing-packages-to-the-registry)
 - [Cargo Publishing Guide](https://doc.rust-lang.org/cargo/commands/cargo-publish.html)
 

@@ -170,6 +170,30 @@ jobs:
             echo "No SARIF results generated" >> $GITHUB_STEP_SUMMARY
           fi
 
+  gitleaks:
+    name: Secret Scanning (gitleaks)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Full history: gitleaks scans every commit, not just HEAD.
+          fetch-depth: 0
+
+      - name: Install gitleaks (mise)
+        # Version pinned in .mise.toml, same as the release gate.
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          install_args: gitleaks
+
+      - name: Run gitleaks
+        run: |
+          mise exec gitleaks -- gitleaks detect \
+            --source . --config .gitleaks.toml \
+            --verbose --redact --no-banner
+
   dependency-review:
     name: Dependency Review
     runs-on: ubuntu-latest
@@ -191,7 +215,7 @@ jobs:
   security-summary:
     name: Security Audit Summary
     runs-on: ubuntu-latest
-    needs: [security-audit-rust, security-audit-node, codeql-analysis]
+    needs: [security-audit-rust, security-audit-node, codeql-analysis, gitleaks]
     if: always()
 
     steps:
@@ -201,10 +225,12 @@ jobs:
           echo "Rust Security: ${{ needs.security-audit-rust.result }}"
           echo "Node Security: ${{ needs.security-audit-node.result }}"
           echo "CodeQL Analysis: ${{ needs.codeql-analysis.result }}"
+          echo "Secret Scanning: ${{ needs.gitleaks.result }}"
 
           if [ "${{ needs.security-audit-rust.result }}" != "success" ] || \
              [ "${{ needs.security-audit-node.result }}" != "success" ] || \
-             [ "${{ needs.codeql-analysis.result }}" != "success" ]; then
+             [ "${{ needs.codeql-analysis.result }}" != "success" ] || \
+             [ "${{ needs.gitleaks.result }}" != "success" ]; then
             echo "❌ Security audit failed"
             exit 1
           else

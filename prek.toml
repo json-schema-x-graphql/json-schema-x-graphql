@@ -27,7 +27,23 @@ hooks = [
   { id = "check-merge-conflict" },
 ]
 
-# ── Rust ──────────────────────────────────────────────────────────────────────
+# ── Security ────────────────────────────────────────────────────────────────
+[[repos]]
+repo = "local"
+hooks = [
+  # gitleaks: scan staged changes for secrets before committing.
+  # Runs via mise, which auto-installs the pinned version (.mise.toml).
+  {
+    id = "gitleaks",
+    name = "gitleaks (secret scanner)",
+    language = "system",
+    entry = "mise x gitleaks -- gitleaks protect --staged --config .gitleaks.toml --verbose --redact --no-banner",
+    pass_filenames = false,
+    stages = ["pre-commit"],
+  },
+]
+
+# ── Rust ───────────────────────────────────────────────────────────────────────
 [[repos]]
 repo = "local"
 hooks = [

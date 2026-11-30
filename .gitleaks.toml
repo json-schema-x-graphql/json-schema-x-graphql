@@ -1,0 +1,26 @@
+# gitleaks — secret scanning configuration
+# https://github.com/gitleaks/gitleaks/blob/master/config/gitleaks.toml
+#
+# Extends the built-in default rule set so new rules ship with gitleaks
+# upgrades (gitleaks itself is pinned in .mise.toml).
+#
+# Used by:
+#   - .github/workflows/cut-release.yml (gate before every release tag)
+#   - .github/workflows/security-audit.yml (secret scanning job)
+#   - prek.toml (pre-commit `gitleaks protect --staged`)
+#
+# Run manually:
+#   mise exec gitleaks -- gitleaks detect --source . --config .gitleaks.toml
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Known false positives: demo/placeholder strings shown in UI text"
+# UI placeholder attributes are user-facing hint text, never credentials.
+# The one historical finding is the jwt.io example token used as a demo
+# placeholder in frontend/dashboard's JWT modal.
+regexTarget = "line"
+regexes = [
+  '''placeholder\s*=\s*["'][^"']+["']''',
+]
