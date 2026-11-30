@@ -32,8 +32,10 @@ Unacceptable behavior will not be tolerated and may result in removal from the p
 
 ### Prerequisites
 
-- **Rust** 1.70+ (for core converter)
-- **Node.js** 16+ (for frontend and npm package)
+- **mise** (preferred — manages Node.js, Python, Rust, gitleaks, and
+  git-cliff versions; see `.mise.toml`): <https://mise.jdx.dev/>
+- Or manually: **Rust** 1.70+ (core converter), **Node.js** 24+
+  (frontend and npm packages), **Python** 3.12+
 - **wasm-pack** (for building WASM modules)
 - **Git** for version control
 
@@ -46,29 +48,22 @@ Unacceptable behavior will not be tolerated and may result in removal from the p
    cd json-schema-x-graphql
    ```
 
-2. **Install Rust dependencies**:
+2. **Install the toolchain and dependencies** (mise handles Node, Python,
+   Rust, and the pinned release tooling):
 
    ```bash
-   cargo build
-   cargo test
-   ```
-
-3. **Install Node.js dependencies**:
-
-   ```bash
-   # Use Corepack + pnpm (preferred)
-   corepack enable
-   corepack prepare pnpm@10.13.1 --activate
+   mise install        # node 24, python 3.12, rust, git-cliff, gitleaks, ...
+   corepack enable     # pnpm is pinned via package.json packageManager
    pnpm -w install
    ```
 
-4. **Build WASM module**:
+3. **Build WASM module**:
 
    ```bash
    npm run build:wasm
    ```
 
-5. **Run tests**:
+4. **Run tests**:
 
    ```bash
    # Rust tests
@@ -78,24 +73,16 @@ Unacceptable behavior will not be tolerated and may result in removal from the p
    npm test
    ```
 
-6. **Run the development server** (frontend):
+5. **Run the development server** (frontend):
    ```bash
    cd frontend
     pnpm install
    npm run dev
    ```
 
-**Note (CI):** We recommend enabling Corepack in CI and preparing the pinned `pnpm` version before running `pnpm install`. Example (GitHub Actions):
-
-```yaml
-- name: Enable Corepack
-   run: |
-      corepack enable
-      corepack prepare pnpm@10.13.1 --activate
-
-- name: Install dependencies
-   run: pnpm -w install
-```
+**Note (CI):** Workflows install the toolchain via [mise](https://mise.jdx.dev/)
+(`.mise.toml` is the single source of tool versions) and pnpm via
+`pnpm/action-setup`, which reads the `packageManager` field in `package.json`.
 
 ---
 

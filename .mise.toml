@@ -1,6 +1,26 @@
+# mise — single source of truth for tool versions used by this repo.
+# https://mise.jdx.dev/
+#
+# Install everything:      mise install
+# Run a tool on demand:    mise exec gitleaks -- gitleaks detect --source .
+#
+# CI installs subsets of these via jdx/mise-action with `install_args`,
+# so keep this file authoritative for the versions used in workflows.
+# Release tooling (gitleaks, git-cliff) is pinned exactly so the release
+# pipeline is deterministic; languages track the same ranges CI tests
+# (node 24, rust stable, python 3.12).
+
 [tools]
+# Languages (match .nvmrc, package.json engines, and CI's stable toolchain)
+node = "24"
+python = "3.12"
 rust = "latest"
+
+# Release management (pinned: release output must be reproducible)
+git-cliff = "2.14.2"
+gitleaks = "8.30.1"
+
+# Developer tooling
 uv = "latest"
 prek = "latest"
 dprint = "latest"
-git-cliff = "latest"

@@ -1,0 +1,169 @@
+name: Cut Release
+
+# Automatic release tagging, powered by mise-managed tooling
+# (.mise.toml pins gitleaks + git-cliff).
+#
+# Every push to main (i.e. every merged PR) cuts a new MINOR release:
+#   1. gitleaks scans the full git history for leaked secrets (hard gate)
+#   2. the next version is computed from the latest v* tag (minor bump)
+#   3. version files are synced + CHANGELOG.md is regenerated (git-cliff)
+#   4. the bump commit is pushed to main (best effort, marked [skip ci])
+#   5. tag v<version> is pushed, which triggers "Release and Publish"
+#      (.github/workflows/release.yml) to build, publish, and release
+#
+# Manual bumps (major/patch) can be cut via workflow_dispatch — this is
+# the documented path for major versions. See RELEASE_QUICK_REF.md.
+#
+# Skip a release for a specific push: include "[skip release]" in the
+# merge commit message (or "[skip ci]" to skip all workflows).
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version bump applied on top of the latest v* tag"
+        required: true
+        type: choice
+        default: minor
+        options: ["minor", "major", "patch"]
+
+permissions:
+  contents: write
+
+concurrency:
+  # Never cancel: merges that queue up while a release is being cut each
+  # get their own tag (each run recomputes the latest tag at runtime).
+  group: cut-release
+  cancel-in-progress: false
+
+jobs:
+  cut:
+    name: Tag next release
+    runs-on: ubuntu-latest
+    # Don't re-release release commits or pushes that opted out.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (
+        !startsWith(github.event.head_commit.message, 'chore(release)') &&
+        !contains(github.event.head_commit.message, '[skip release]')
+      )
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Install release tooling (mise)
+        # Installs mise + only the pinned release tools from .mise.toml.
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          install_args: gitleaks git-cliff
+
+      - name: Scan for leaked secrets (gitleaks)
+        # Hard gate: a leak stops the release before any tag exists.
+        run: |
+          set -euo pipefail
+          mise exec gitleaks -- gitleaks detect \
+            --source . --config .gitleaks.toml \
+            --verbose --redact --no-banner
+
+      - name: Resolve next version
+        id: version
+        shell: bash
+        env:
+          BUMP: ${{ github.event.inputs.bump || 'minor' }}
+        run: |
+          set -euo pipefail
+          LATEST_TAG="$(git tag -l 'v*' --sort=-v:refname | head -n 1)"
+          if [[ -z "${LATEST_TAG}" ]]; then
+            echo "::error::No v* tags found; cannot compute the next version."
+            exit 1
+          fi
+          BASE="${LATEST_TAG#v}"
+          if ! [[ "${BASE}" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
+            echo "::error::Latest tag ${LATEST_TAG} is not semver."
+            exit 1
+          fi
+          MAJOR="${BASH_REMATCH[1]}"
+          MINOR="${BASH_REMATCH[2]}"
+          PATCH="${BASH_REMATCH[3]}"
+          case "${BUMP}" in
+            major) NEXT="$((MAJOR + 1)).0.0" ;;
+            minor) NEXT="${MAJOR}.$((MINOR + 1)).0" ;;
+            patch) NEXT="${MAJOR}.${MINOR}.$((PATCH + 1))" ;;
+            *)     echo "::error::Unknown bump type: ${BUMP}"; exit 1 ;;
+          esac
+          if git rev-parse -q --verify "refs/tags/v${NEXT}" >/dev/null; then
+            echo "::notice::Tag v${NEXT} already exists; nothing to cut."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          {
+            echo "version=${NEXT}"
+            echo "tag=v${NEXT}"
+            echo "latest=${LATEST_TAG}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Next release: v${NEXT} (bump=${BUMP}, latest tag=${LATEST_TAG})"
+
+      - name: Sync versions, regenerate changelog, tag
+        if: steps.version.outputs.skip != 'true'
+        shell: bash
+        env:
+          NEXT_VERSION: ${{ steps.version.outputs.version }}
+          NEXT_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Sync every published artifact to the release version and
+          # regenerate the changelog for this tag.
+          node scripts/release/sync-version.mjs "${NEXT_VERSION}"
+          mise exec git-cliff -- git-cliff --tag "${NEXT_TAG}" -o CHANGELOG.md
+
+          git add package.json \
+            converters/node/package.json \
+            converters/cli/package.json \
+            converters/rust/Cargo.toml \
+            Cargo.lock \
+            CHANGELOG.md
+
+          TARGET_SHA="$(git rev-parse HEAD)"
+          if ! git diff --cached --quiet; then
+            # [skip ci] keeps the bump commit from re-triggering workflows.
+            git commit -m "chore(release): ${NEXT_TAG} [skip ci]"
+            TARGET_SHA="$(git rev-parse HEAD)"
+            if git push origin "HEAD:refs/heads/main"; then
+              echo "Pushed release commit ${TARGET_SHA} to main."
+            else
+              echo "::warning::Could not push the release commit to main (branch protection?); tagging ${GITHUB_SHA} directly. Publishing jobs sync versions from the tag, so the release is unaffected."
+              git reset --hard "${GITHUB_SHA}"
+              TARGET_SHA="${GITHUB_SHA}"
+            fi
+          else
+            echo "Version files already at ${NEXT_VERSION}; tagging ${TARGET_SHA} directly."
+          fi
+
+          git tag -a "${NEXT_TAG}" -m "Release ${NEXT_TAG}" "${TARGET_SHA}"
+          git push origin "refs/tags/${NEXT_TAG}"
+
+      - name: Summary
+        if: steps.version.outputs.skip != 'true'
+        shell: bash
+        run: |
+          {
+            echo "## Release cut: ${{ steps.version.outputs.tag }}"
+            echo
+            echo "- Previous release: \`${{ steps.version.outputs.latest }}\`"
+            echo "- New tag: \`${{ steps.version.outputs.tag }}\` (bump: \`${{ github.event.inputs.bump || 'minor' }}\`)"
+            echo "- Secret scan: clean (gitleaks)"
+            echo "- Changelog: regenerated via git-cliff"
+            echo
+            echo "The tag push triggers **Release and Publish**, which validates, builds,"
+            echo "publishes to npm + crates.io, and creates the GitHub Release."
+          } >> "$GITHUB_STEP_SUMMARY"

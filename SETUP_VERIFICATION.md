@@ -1,5 +1,12 @@
 # GitHub Actions Publishing Setup - Verification & Next Steps
 
+> **Status (2026-11): superseded.** The release-please and semantic-release
+> setups described below were retired. Releases are now cut automatically
+> on every merge to `main` by `cut-release.yml` (gitleaks + git-cliff,
+> mise-managed tooling) and published by `release.yml`. See
+> `RELEASE_QUICK_REF.md` for the current runbook. This file is kept as a
+> historical record of the original publishing setup.
+
 ## ✅ Implementation Complete
 
 All GitHub Actions workflows and configuration files have been successfully created and enhanced with Codecov integration.
