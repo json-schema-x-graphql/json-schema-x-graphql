@@ -1,0 +1,12 @@
+"""ISO 8601 date-time string"""
+scalar DateTime
+"""Field arguments typed three ways: by JSON Schema alone, by a GraphQL type in the type shorthand, and by x-graphql-type alongside a JSON Schema type."""
+type Argumenttypes {
+  "Arguments whose GraphQL type is inferred from the JSON Schema keyword."
+  inferred(offset: Int = 0, ratio: Float, enabled: Boolean, term: String = null): String
+  "Arguments whose GraphQL type is named by the type shorthand."
+  shorthand(limit: Int = 10, tags: [String] = ["a", "b"], since: DateTime): String
+  "Arguments whose GraphQL type is declared by x-graphql-type."
+  explicit(id: ID!, cursor: String): String
+}
+
