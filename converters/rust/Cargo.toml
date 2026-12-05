@@ -1,6 +1,6 @@
 [package]
 name = "json-schema-x-graphql"
-version = "2.0.2"
+version = "2.5.0"
 edition = "2021"
 authors = ["JJediny and Contributors"]
 description = "Bidirectional JSON Schema \u2194 GraphQL SDL converter with x-graphql extensions and full Apollo Federation v2 support"
