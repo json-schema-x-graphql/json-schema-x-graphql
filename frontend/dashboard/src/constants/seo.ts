@@ -1,4 +1,4 @@
-import type { NextSeoProps } from "next-seo";
+import type { NextSeoProps } from "next-seo/pages";
 
 export const SEO: NextSeoProps = {
   title:

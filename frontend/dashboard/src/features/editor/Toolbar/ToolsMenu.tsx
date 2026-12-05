@@ -1,6 +1,6 @@
 import React from "react";
 import { Menu, Flex } from "@mantine/core";
-import { JSONSchemaFaker } from "json-schema-faker";
+import { generate } from "json-schema-faker";
 import { event as gaEvent } from "nextjs-google-analytics";
 import toast from "react-hot-toast";
 import { CgChevronDown } from "react-icons/cg";
@@ -33,7 +33,7 @@ export const ToolsMenu = () => {
       );
 
       // generate random data
-      const randomJson = JSONSchemaFaker.generate(JSON.parse(jsonSchema));
+      const randomJson = await generate(JSON.parse(jsonSchema));
       const contents = await jsonToContent(
         JSON.stringify(randomJson, null, 2),
         getFormat(),

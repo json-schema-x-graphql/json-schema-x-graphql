@@ -1,6 +1,8 @@
 import type { InferGetStaticPropsType, GetStaticProps } from "next";
-import { NextSeo } from "next-seo";
+import Head from "next/head";
+import { generateNextSeo } from "next-seo/pages";
 import { SEO } from "../constants/seo";
+import { getDocsDir } from "../lib/utils/docsDir";
 import { Features } from "../layout/Landing/Features";
 // import { HeroPreview } from "../layout/Landing/HeroPreview";
 import { HeroSection } from "../layout/Landing/HeroSection";
@@ -14,10 +16,12 @@ export const HomePage = (
 ) => {
   return (
     <Layout>
-      <NextSeo
-        {...SEO}
-        canonical="https://ttse-schema-unification-project.app.cloud.gov"
-      />
+      <Head>
+        {generateNextSeo({
+          ...SEO,
+          canonical: "https://ttse-schema-unification-project.app.cloud.gov",
+        })}
+      </Head>
       <HeroSection stars={props.stars} />
       {/* <HeroPreview /> */}
       <Section1 docs={props.docs} />
@@ -52,7 +56,7 @@ export const getStaticProps = (async () => {
     const fs = await import("fs");
     const pathMod = await import("path");
 
-    const docsDir = pathMod.join(process.cwd(), "docs");
+    const docsDir = getDocsDir();
 
     const walk = (dir: string, base = dir): string[] => {
       if (!fs.existsSync(dir)) return [];

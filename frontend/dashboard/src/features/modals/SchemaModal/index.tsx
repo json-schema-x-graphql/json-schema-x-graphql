@@ -69,8 +69,8 @@ export const SchemaModal = ({ opened, onClose }: ModalProps) => {
 
   const generateMockData = async () => {
     try {
-      const { JSONSchemaFaker } = await import("json-schema-faker");
-      const data = JSONSchemaFaker.generate(JSON.parse(schema));
+      const { generate } = await import("json-schema-faker");
+      const data = await generate(JSON.parse(schema));
       setContents({
         contents: JSON.stringify(data, null, 2),
         format: FileFormat.JSON,

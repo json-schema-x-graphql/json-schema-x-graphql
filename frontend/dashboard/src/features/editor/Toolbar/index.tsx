@@ -1,7 +1,7 @@
 import React from "react";
 import { Flex, Group, Select } from "@mantine/core";
 import styled from "styled-components";
-import { type FileFormat, formats } from "../../../enums/file.enum";
+import { FileFormat, formats } from "../../../enums/file.enum";
 import { JSONCrackLogo } from "../../../layout/JsonCrackLogo";
 import useFile from "../../../store/useFile";
 import { FileMenu } from "./FileMenu";
@@ -41,7 +41,7 @@ export const Toolbar = () => {
           </Flex>
         </StyledToolElement>
         <Select
-          defaultValue="json"
+          defaultValue={FileFormat.JSON}
           size="xs"
           value={format}
           onChange={(e) => setFormat(e as FileFormat)}

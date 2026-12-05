@@ -6,7 +6,8 @@ import styled, { ThemeProvider } from "styled-components";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Allotment } from "allotment";
 import "allotment/dist/style.css";
-import { NextSeo } from "next-seo";
+import Head from "next/head";
+import { generateNextSeo } from "next-seo/pages";
 import { ViewerNavigation } from "../components/ViewerNavigation";
 import { SEO } from "../constants/seo";
 import { darkTheme, lightTheme } from "../constants/theme";
@@ -165,12 +166,16 @@ const SchemaUnificationDataViewer = () => {
 
   return (
     <>
-      <NextSeo
-        {...SEO}
-        title="GSA Enterprise - Schema Unification Forest Data Viewer"
-        description="Visualize and explore schema_unification.json data in an interactive graph format."
-        canonical="https://github.com/GSA-TTS/enterprise-schema-unification/schema_unification-data-viewer"
-      />
+      <Head>
+        {generateNextSeo({
+          ...SEO,
+          title: "GSA Enterprise - Schema Unification Forest Data Viewer",
+          description:
+            "Visualize and explore schema_unification.json data in an interactive graph format.",
+          canonical:
+            "https://github.com/GSA-TTS/enterprise-schema-unification/schema_unification-data-viewer",
+        })}
+      </Head>
       <ThemeProvider theme={darkmodeEnabled ? darkTheme : lightTheme}>
         <QueryClientProvider client={queryClient}>
           <ViewerNavigation currentViewer="data" />

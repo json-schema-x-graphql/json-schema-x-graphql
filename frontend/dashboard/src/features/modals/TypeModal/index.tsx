@@ -116,7 +116,7 @@ export const TypeModal = ({ opened, onClose }: ModalProps) => {
             copyLabel="Copy to clipboard"
             copiedLabel="Copied to clipboard"
             code={type}
-            styles={{ root: { borderRadius: 6 } }}
+            styles={{ codeHighlight: { borderRadius: 6 } }}
           />
         </ScrollArea.Autosize>
       </Stack>
