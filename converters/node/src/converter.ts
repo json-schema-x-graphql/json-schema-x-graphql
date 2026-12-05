@@ -24,6 +24,7 @@ import {
   ExtendedConverterOptions,
   NormalizedConverterOptions,
   GraphQLDirective,
+  GraphQLArgumentConfig,
   ConversionContext,
   JsonSchemaInput,
 } from "./interfaces.js";
@@ -1168,7 +1169,7 @@ function convertField(
       ? propName
       : toCamelCase(propName));
   const safeFieldName = sanitizeFieldName(fieldName, options.namingConvention);
-  const args = formatArgs(schema);
+  const args = formatArgs(schema, context);
 
   // Skip field if x-graphql-skip is true
   if (schema["x-graphql-skip"] === true) {
@@ -2208,17 +2209,50 @@ function formatDirectives(
   return printDirectives(directives);
 }
 
-function formatArgs(schema: JsonSchema): string {
+const JSON_SCHEMA_TYPE_KEYWORDS = new Set([
+  "string",
+  "integer",
+  "number",
+  "boolean",
+  "object",
+  "array",
+  "null",
+]);
+
+/**
+ * The GraphQL type an argument declares through the `type` shorthand, if any.
+ *
+ * Each entry of the object form of `x-graphql-arguments` is a JSON Schema, so
+ * its `type` is usually the JSON Schema keyword ("integer", "string", ...) and
+ * the GraphQL type is then inferred. A `type` that is not a JSON Schema
+ * keyword can only be meant as the GraphQL type itself ("Int", "[String!]",
+ * "Filter"); it is the only way to name a custom scalar or input type without
+ * `x-graphql-type`.
+ *
+ * An explicit type extension always wins: `undefined` is returned when one is
+ * present, leaving it to `inferGraphQLType`, which applies it.
+ *
+ * Mirrors `declared_argument_type` in `converters/rust/src/json_to_graphql.rs`.
+ */
+function declaredArgumentType(arg: GraphQLArgumentConfig): string | undefined {
+  const declared = arg.type;
+  if (typeof declared !== "string" || JSON_SCHEMA_TYPE_KEYWORDS.has(declared)) {
+    return undefined;
+  }
+  const hasExplicitType =
+    arg["x-graphql-field-type"] !== undefined ||
+    arg["x-graphql-type"] !== undefined;
+  return hasExplicitType ? undefined : declared;
+}
+
+function formatArgs(schema: JsonSchema, context: ConversionContext): string {
   const args = schema["x-graphql-arguments"];
   if (!args) return "";
 
   const entries = Object.entries(args).map(([name, def]) => {
-    const configuredType =
-      def.type ??
-      (typeof def["x-graphql-type"] === "string"
-        ? def["x-graphql-type"]
-        : undefined);
-    const argType = configuredType ?? "String";
+    const argType =
+      declaredArgumentType(def) ??
+      inferGraphQLType(def, false, context, 0, name);
     // Serialized as a GraphQL literal, not JSON: `JSON.stringify` quotes
     // object keys, which GraphQL input-object literals reject.
     const defaultValue =

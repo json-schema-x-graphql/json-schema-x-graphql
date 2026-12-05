@@ -6,11 +6,12 @@
  * states the Rust reference so the parity contract is explicit.
  *
  * Covered: #315 (P2-3), #316 (P2-4), #319 (P2-7), #320 (P2-8), #323 (P2-11),
- * #327 (P2-15), #397 (root type name divergence).
+ * #327 (P2-15), #397 (root type name divergence), #412 (argument types).
  */
 import { parse } from "graphql";
 import { graphqlToJsonSchema, jsonSchemaToGraphQL } from "./converter.js";
 import { formatGraphQLValue } from "./graphql-literal.js";
+import type { GraphQLArgumentConfig } from "./interfaces.js";
 
 describe("#315 — excludePatterns applies to field names", () => {
   const schema = {
@@ -525,5 +526,75 @@ describe("#397 — a root object type must be named", () => {
       properties: { a: { type: "string" } },
     });
     expect(sdl).toContain("type Titled");
+  });
+});
+
+describe("#412 — field argument types resolve like the Rust engine", () => {
+  // Renders the argument list of a single field, for example `(limit: Int = 10)`.
+  // Mirrors `argument_types.rs` in the Rust converter.
+  const renderArguments = (
+    args: Record<string, GraphQLArgumentConfig>,
+  ): string => {
+    const sdl = jsonSchemaToGraphQL({
+      $defs: {
+        ArgFields: {
+          type: "object",
+          "x-graphql-type-name": "ArgFields",
+          properties: {
+            f: { type: "string", "x-graphql-arguments": args },
+          },
+        },
+      },
+    });
+    const line = sdl
+      .split("\n")
+      .find((candidate) => candidate.trim().startsWith("f("));
+    if (!line) throw new Error(`no field with arguments in:\n${sdl}`);
+    return line.slice(line.indexOf("("), line.lastIndexOf(")") + 1);
+  };
+
+  it("infers the type from JSON Schema keywords", () => {
+    expect(renderArguments({ limit: { type: "integer", default: 10 } })).toBe(
+      "(limit: Int = 10)",
+    );
+    expect(renderArguments({ ratio: { type: "number" } })).toBe(
+      "(ratio: Float)",
+    );
+    expect(renderArguments({ flag: { type: "boolean" } })).toBe(
+      "(flag: Boolean)",
+    );
+    // A nullable union renders as its nullable member type. The entry is a
+    // JSON Schema: `GraphQLArgumentConfig.type` is still a plain string.
+    const union = {
+      type: ["string", "null"],
+      default: null,
+    } as unknown as GraphQLArgumentConfig;
+    expect(renderArguments({ term: union })).toBe("(term: String = null)");
+    expect(renderArguments({ q: {} })).toBe("(q: String)");
+  });
+
+  it("uses a GraphQL type in the type shorthand as written", () => {
+    expect(renderArguments({ declared: { type: "Int", default: 5 } })).toBe(
+      "(declared: Int = 5)",
+    );
+    expect(
+      renderArguments({ tags: { type: "[String]", default: ["a"] } }),
+    ).toBe('(tags: [String] = ["a"])');
+  });
+
+  it("lets an explicit type extension win over the type shorthand", () => {
+    expect(
+      renderArguments({ id: { type: "string", "x-graphql-type": "ID!" } }),
+    ).toBe("(id: ID!)");
+    // Conflicting declarations resolve in favour of the explicit extension.
+    expect(
+      renderArguments({ id: { type: "Int", "x-graphql-type": "ID" } }),
+    ).toBe("(id: ID)");
+    expect(renderArguments({ cursor: { "x-graphql-type": "String" } })).toBe(
+      "(cursor: String)",
+    );
+    expect(
+      renderArguments({ x: { type: "Int", "x-graphql-field-type": "Float" } }),
+    ).toBe("(x: Float)");
   });
 });

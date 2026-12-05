@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ArgumentTypes",
+  "type": "object",
+  "description": "Field arguments typed three ways: by JSON Schema alone, by a GraphQL type in the type shorthand, and by x-graphql-type alongside a JSON Schema type.",
+  "x-graphql-scalars": {
+    "DateTime": {
+      "description": "ISO 8601 date-time string"
+    }
+  },
+  "properties": {
+    "inferred": {
+      "type": "string",
+      "description": "Arguments whose GraphQL type is inferred from the JSON Schema keyword.",
+      "x-graphql-arguments": {
+        "offset": { "type": "integer", "default": 0 },
+        "ratio": { "type": "number" },
+        "enabled": { "type": "boolean" },
+        "term": { "type": ["string", "null"], "default": null }
+      }
+    },
+    "shorthand": {
+      "type": "string",
+      "description": "Arguments whose GraphQL type is named by the type shorthand.",
+      "x-graphql-arguments": {
+        "limit": { "type": "Int", "default": 10 },
+        "tags": { "type": "[String]", "default": ["a", "b"] },
+        "since": { "type": "DateTime" }
+      }
+    },
+    "explicit": {
+      "type": "string",
+      "description": "Arguments whose GraphQL type is declared by x-graphql-type.",
+      "x-graphql-arguments": {
+        "id": { "type": "string", "x-graphql-type": "ID!" },
+        "cursor": { "x-graphql-type": "String" }
+      }
+    }
+  }
+}

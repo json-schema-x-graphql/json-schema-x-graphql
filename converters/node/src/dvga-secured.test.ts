@@ -19,11 +19,11 @@ describe("DVGA Secured Schema Conversion", () => {
     expect(sdl).toContain(
       'auditLogs: [AuditLog] @requiresScopes(scopes: [["read:admin", "read:audit"]])',
     );
-    expect(sdl).toContain("document(id: string): Document");
+    expect(sdl).toContain("document(id: ID!): Document");
 
     // Check Root Mutation protections
     expect(sdl).toContain(
-      'deleteUser(id: string): Boolean @requiresScopes(scopes: [["write:admin"]])',
+      'deleteUser(id: ID!): Boolean @requiresScopes(scopes: [["write:admin"]])',
     );
     expect(sdl).toContain("generateExpensiveReport: String @authenticated");
 

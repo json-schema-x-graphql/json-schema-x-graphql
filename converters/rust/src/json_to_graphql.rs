@@ -1951,6 +1951,30 @@ fn infer_graphql_type(
     Ok(finalize(gql_type))
 }
 
+/// The GraphQL type an argument declares through the `type` shorthand, if any.
+///
+/// Each entry of the object form of `x-graphql-arguments` is a JSON Schema, so
+/// its `type` is usually the JSON Schema keyword (`"integer"`, `"string"`, ...)
+/// and the GraphQL type is then inferred. A `type` that is not a JSON Schema
+/// keyword can only be meant as the GraphQL type itself (`"Int"`,
+/// `"[String!]"`, `"Filter"`); it is the only way to name a custom scalar or
+/// input type without `x-graphql-type`.
+///
+/// An explicit type extension always wins: none is returned when one is present,
+/// leaving it to [`infer_graphql_type`], which applies it.
+fn declared_argument_type(arg_schema: &JsonValue) -> Option<&str> {
+    let obj = arg_schema.as_object()?;
+    let declared = obj.get("type")?.as_str()?;
+    let is_json_schema_type = matches!(
+        declared,
+        "string" | "integer" | "number" | "boolean" | "object" | "array" | "null"
+    );
+    let has_explicit_type = obj.contains_key("x-graphql-field-type")
+        || obj.contains_key("x-graphql-type")
+        || obj.contains_key("x-graphql");
+    (!is_json_schema_type && !has_explicit_type).then_some(declared)
+}
+
 fn format_field_arguments(args: &JsonValue, context: &mut ConversionContext) -> Result<String> {
     let mut output = String::new();
     output.push('(');
@@ -1961,7 +1985,7 @@ fn format_field_arguments(args: &JsonValue, context: &mut ConversionContext) -> 
         if args_obj.is_empty() {
             return Ok(String::new());
         }
-        // Object format: {"limit": { "type": "integer", "default": 10 }}
+        // Object format: {"limit": {"type": "integer", "default": 10 }}
         for (arg_name, arg_schema) in args_obj {
             if !first {
                 output.push_str(", ");
@@ -1971,7 +1995,10 @@ fn format_field_arguments(args: &JsonValue, context: &mut ConversionContext) -> 
             output.push_str(arg_name);
             output.push_str(": ");
 
-            let arg_type = infer_graphql_type(arg_schema, false, context, Some(arg_name))?;
+            let arg_type = match declared_argument_type(arg_schema) {
+                Some(declared) => declared.to_string(),
+                None => infer_graphql_type(arg_schema, false, context, Some(arg_name))?,
+            };
             output.push_str(&arg_type);
 
             if let Some(default) = arg_schema.get("default") {
