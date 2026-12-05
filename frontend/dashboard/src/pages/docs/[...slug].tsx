@@ -2,10 +2,12 @@ import React from "react";
 import type { GetStaticPaths, GetStaticProps } from "next";
 import fs from "fs";
 import matter from "gray-matter";
-import { NextSeo } from "next-seo";
+import Head from "next/head";
+import { generateNextSeo } from "next-seo/pages";
 import path from "path";
 import { MarkdownPage } from "../../components/MarkdownPage";
 import Layout from "../../layout/PageLayout";
+import { getDocsDir } from "../../lib/utils/docsDir";
 
 interface DocPageProps {
   content: string;
@@ -25,11 +27,13 @@ const DocPage: React.FC<DocPageProps> = ({ content, frontMatter, slug }) => {
 
   return (
     <Layout>
-      <NextSeo
-        title={`${title} | Schema Unification Forest Documentation`}
-        description={description}
-        canonical={`https://ttse-schema-unification-project.app.cloud.gov/docs/${slug.join("/")}`}
-      />
+      <Head>
+        {generateNextSeo({
+          title: `${title} | Schema Unification Forest Documentation`,
+          description,
+          canonical: `https://ttse-schema-unification-project.app.cloud.gov/docs/${slug.join("/")}`,
+        })}
+      </Head>
       <MarkdownPage content={content} title={title} />
     </Layout>
   );
@@ -38,6 +42,9 @@ const DocPage: React.FC<DocPageProps> = ({ content, frontMatter, slug }) => {
 export default DocPage;
 
 const getAllMarkdownFiles = (dir: string, baseDir: string = dir): string[] => {
+  // No docs tree (e.g. a standalone dashboard checkout) means no doc pages.
+  if (!fs.existsSync(dir)) return [];
+
   const files = fs.readdirSync(dir);
   let markdownFiles: string[] = [];
 
@@ -59,7 +66,7 @@ const getAllMarkdownFiles = (dir: string, baseDir: string = dir): string[] => {
 };
 
 export const getStaticPaths: GetStaticPaths = async () => {
-  const docsDirectory = path.join(process.cwd(), "docs");
+  const docsDirectory = getDocsDir();
   const markdownFiles = getAllMarkdownFiles(docsDirectory);
 
   const paths = markdownFiles.flatMap((file) => {
@@ -102,7 +109,7 @@ export const getStaticProps: GetStaticProps<DocPageProps> = async ({
     };
   }
 
-  const docsDirectory = path.join(process.cwd(), "docs");
+  const docsDirectory = getDocsDir();
   let filePath = path.join(docsDirectory, ...slug) + ".md";
 
   // Check if file exists as a direct markdown file

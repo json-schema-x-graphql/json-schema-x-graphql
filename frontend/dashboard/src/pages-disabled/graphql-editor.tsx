@@ -6,7 +6,7 @@ type PassedSchema = {
   libraries?: Record<string, string> | string;
 };
 
-export default function GraphQLEditorPage(): JSX.Element {
+export default function GraphQLEditorPage(): React.JSX.Element {
   const [schema, setSchema] = useState<PassedSchema | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);

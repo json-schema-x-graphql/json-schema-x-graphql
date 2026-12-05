@@ -9,8 +9,9 @@ import {
   Text,
 } from "@mantine/core";
 import type { OnMount } from "@monaco-editor/react";
-import { JSONSchemaFaker } from "json-schema-faker";
-import { NextSeo } from "next-seo";
+import { generate } from "json-schema-faker";
+import Head from "next/head";
+import { generateNextSeo } from "next-seo/pages";
 import { LuCheck, LuCircleX } from "react-icons/lu";
 import ClientMonacoEditor from "../../components/ClientMonacoEditor";
 import { SEO } from "../../constants/seo";
@@ -123,7 +124,7 @@ const JSONSchemaTool = () => {
   };
 
   const generateJson = async () => {
-    const randomJson = await JSONSchemaFaker.resolve(JSON.parse(jsonSchema));
+    const randomJson = await generate(JSON.parse(jsonSchema));
     const contents = await jsonToContent(
       JSON.stringify(randomJson, null, 2),
       FileFormat.JSON,
@@ -133,12 +134,15 @@ const JSONSchemaTool = () => {
 
   return (
     <Layout>
-      <NextSeo
-        {...SEO}
-        title="JSON Schema Validator & Generator"
-        description="Use our JSON Schema Validator & Generator tool to intake_processly validate and generate JSON schemas, and generate data from JSON schemas. Simply input your JSON data, generate the corresponding schema, and validate your data with ease."
-        canonical="https://jsoncrack.com/tools/json-schema"
-      />
+      <Head>
+        {generateNextSeo({
+          ...SEO,
+          title: "JSON Schema Validator & Generator",
+          description:
+            "Use our JSON Schema Validator & Generator tool to intake_processly validate and generate JSON schemas, and generate data from JSON schemas. Simply input your JSON data, generate the corresponding schema, and validate your data with ease.",
+          canonical: "https://jsoncrack.com/tools/json-schema",
+        })}
+      </Head>
       <Container mt="xl" size="xl">
         <Title c="black">JSON Schema Validator & Generator</Title>
         <Flex pt="lg" gap="lg">

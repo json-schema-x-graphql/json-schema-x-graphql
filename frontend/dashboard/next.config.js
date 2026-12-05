@@ -55,21 +55,14 @@ const config = {
     // Add an alias for js-yaml to guard against missing ESM entry files
     // Some bundlers may import 'js-yaml/dist/js-yaml.mjs' but the installed
     // package provides a different entry. This alias maps those imports to
-    // the installed CJS entry point under the project root.
+    // the installed CJS entry point under the project root. Resolve it through
+    // the package's own entry points rather than a fixed file name, which
+    // changes between js-yaml major versions.
+    const jsYamlEntry = require.resolve("js-yaml");
     config.resolve.alias = {
       ...config.resolve.alias,
-      "js-yaml/dist/js-yaml.mjs": path.resolve(
-        projectRoot,
-        "node_modules",
-        "js-yaml",
-        "index.js",
-      ),
-      "js-yaml": path.resolve(
-        projectRoot,
-        "node_modules",
-        "js-yaml",
-        "index.js",
-      ),
+      "js-yaml/dist/js-yaml.mjs": jsYamlEntry,
+      "js-yaml": jsYamlEntry,
     };
 
     // When building on the server, some packages import Monaco CSS via exact paths

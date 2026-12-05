@@ -5,10 +5,12 @@ import { CodeHighlight } from "@mantine/code-highlight";
 import styled from "styled-components";
 import fs from "fs";
 import matter from "gray-matter";
-import { NextSeo } from "next-seo";
+import Head from "next/head";
+import { generateNextSeo } from "next-seo/pages";
 import path from "path";
 import { SEO } from "../constants/seo";
 import Layout from "../layout/PageLayout";
+import { getDocsDir } from "../lib/utils/docsDir";
 
 const StyledFrame = styled.iframe`
   border: none;
@@ -52,12 +54,14 @@ interface DocsProps {
 const Docs: React.FC<DocsProps> = ({ active, archived }) => {
   return (
     <Layout>
-      <NextSeo
-        {...SEO}
-        title="Documentation - JSON Crack"
-        description="Integrate JSON Crack widgets into your website."
-        canonical="https://jsoncrack.com/docs"
-      />
+      <Head>
+        {generateNextSeo({
+          ...SEO,
+          title: "Documentation - JSON Crack",
+          description: "Integrate JSON Crack widgets into your website.",
+          canonical: "https://jsoncrack.com/docs",
+        })}
+      </Head>
       <Stack mx="auto" maw="90%">
         <Group mb="lg" mt={40}>
           <Title order={1} c="dark">
@@ -203,9 +207,10 @@ const Docs: React.FC<DocsProps> = ({ active, archived }) => {
 export default Docs;
 
 export const getStaticProps: GetStaticProps<DocsProps> = async () => {
-  const docsDir = path.join(process.cwd(), "docs");
+  const docsDir = getDocsDir();
 
   const walk = (dir: string, base = dir): string[] => {
+    if (!fs.existsSync(dir)) return [];
     const entries = fs.readdirSync(dir, { withFileTypes: true });
     let results: string[] = [];
 
@@ -243,7 +248,8 @@ export const getStaticProps: GetStaticProps<DocsProps> = async () => {
       data.title ||
       parts.slice(-1)[0].replace(/\.md$/, "").replace(/[-_]/g, " ");
 
-    if (parts[0] === "archived") {
+    // Same rule as the docs index generator: archive/ is the current name.
+    if (parts.some((part) => part === "archive" || part === "archived")) {
       archived.push({ href, title });
     } else {
       active.push({ href, title });

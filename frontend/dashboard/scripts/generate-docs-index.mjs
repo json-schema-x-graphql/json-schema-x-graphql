@@ -1,9 +1,15 @@
 #!/usr/bin/env node
 import fs from 'fs'
 import path from 'path'
+import { fileURLToPath } from 'url'
 
-const DOCS_DIR = path.resolve(process.cwd(), 'docs')
-const OUT_DIR = path.resolve(process.cwd(), 'src/data/generated')
+// The dashboard has no docs tree of its own: documentation lives in the
+// repository root's `docs/` directory. Resolve paths relative to this file
+// (`<repo root>/frontend/dashboard/scripts/`) rather than the working directory.
+const DASHBOARD_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const REPO_ROOT = path.resolve(DASHBOARD_DIR, '..', '..')
+const DOCS_DIR = path.join(REPO_ROOT, 'docs')
+const OUT_DIR = path.join(DASHBOARD_DIR, 'src/data/generated')
 const OUT_FILE = path.join(OUT_DIR, 'docs-index.json')
 
 function slugFromPath(filePath) {
@@ -33,7 +39,7 @@ function walkDir(dir) {
 function classify(filePath) {
   const rel = path.relative(DOCS_DIR, filePath)
   const parts = rel.split(path.sep)
-  if (parts.includes('archived') || parts.includes('deprecated')) return 'archived'
+  if (parts.includes('archive') || parts.includes('archived') || parts.includes('deprecated')) return 'archived'
   if (parts.includes('adr')) return 'adr'
   if (parts.includes('external')) return 'external'
   return 'active'
@@ -41,7 +47,11 @@ function classify(filePath) {
 
 function main() {
   if (!fs.existsSync(OUT_DIR)) fs.mkdirSync(OUT_DIR, { recursive: true })
-  const mdFiles = walkDir(DOCS_DIR)
+  // A missing docs tree must not fail the build; emit an empty index instead.
+  const mdFiles = fs.existsSync(DOCS_DIR) ? walkDir(DOCS_DIR) : []
+  if (mdFiles.length === 0) {
+    console.warn(`No markdown docs found under ${DOCS_DIR}; writing an empty docs index.`)
+  }
   const docs = mdFiles.map(fp => {
     const rel = path.relative(DOCS_DIR, fp)
     const parts = rel.split(path.sep)
@@ -50,7 +60,7 @@ function main() {
     return {
       title,
       href: slugFromPath(fp),
-      filepath: fp.replace(process.cwd() + path.sep, ''),
+      filepath: path.relative(REPO_ROOT, fp).split(path.sep).join('/'),
       category: classify(fp),
       order: 0
     }
@@ -63,10 +73,7 @@ function main() {
   console.log('Wrote', OUT_FILE)
 }
 
-import { fileURLToPath } from 'url'
-
-const __filename = fileURLToPath(import.meta.url)
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename)) {
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   // invoked directly: `node scripts/generate-docs-index.mjs`
   main()
 }

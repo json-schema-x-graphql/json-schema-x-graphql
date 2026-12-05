@@ -8,7 +8,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Allotment } from "allotment";
 import "allotment/dist/style.css";
 // import Cookie from "js-cookie";
-import { NextSeo } from "next-seo";
+import Head from "next/head";
+import { generateNextSeo } from "next-seo/pages";
 import { ViewerNavigation } from "../components/ViewerNavigation";
 import { SEO } from "../constants/seo";
 import { darkTheme, lightTheme } from "../constants/theme";
@@ -84,12 +85,15 @@ const EditorPage = () => {
 
   return (
     <>
-      <NextSeo
-        {...SEO}
-        title="GSA Enterprise - Schema Unification Forest Editor"
-        description="tool for visualizing into graphs, analyzing, editing, formatting, querying, transforming and validating JSON, CSV, YAML, XML, and more."
-        canonical="https://github.com/GSA-TTS/enterprise-schema-unification"
-      />
+      <Head>
+        {generateNextSeo({
+          ...SEO,
+          title: "GSA Enterprise - Schema Unification Forest Editor",
+          description:
+            "tool for visualizing into graphs, analyzing, editing, formatting, querying, transforming and validating JSON, CSV, YAML, XML, and more.",
+          canonical: "https://github.com/GSA-TTS/enterprise-schema-unification",
+        })}
+      </Head>
       <ThemeProvider theme={darkmodeEnabled ? darkTheme : lightTheme}>
         <QueryClientProvider client={queryClient}>
           <ViewerNavigation currentViewer="editor" />

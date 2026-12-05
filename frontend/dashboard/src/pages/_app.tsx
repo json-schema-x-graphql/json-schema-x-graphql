@@ -6,7 +6,8 @@ import { createTheme, MantineProvider } from "@mantine/core";
 import "@mantine/core/styles.css";
 import "@mantine/code-highlight/styles.css";
 import { ThemeProvider, StyleSheetManager } from "styled-components";
-import { NextSeo, SoftwareAppJsonLd } from "next-seo";
+import { SoftwareApplicationJsonLd } from "next-seo";
+import { generateNextSeo } from "next-seo/pages";
 import { GoogleAnalytics } from "nextjs-google-analytics";
 import { Toaster } from "react-hot-toast";
 import GlobalStyle from "../constants/globalStyle";
@@ -69,16 +70,14 @@ function JsonCrack({ Component, pageProps }: AppProps) {
         <title>GSA Enterprise - Schema Unification Forest</title>
         <meta name="description" content="JSON Visualizer" />
       </Head>
-      <NextSeo {...SEO} />
-      <SoftwareAppJsonLd
-        name="JSON Crack"
-        price="0"
-        priceCurrency="USD"
+      <Head>{generateNextSeo(SEO)}</Head>
+      <SoftwareApplicationJsonLd
         type="SoftwareApplication"
+        name="JSON Crack"
         operatingSystem="Browser"
-        keywords="json, json viewer, json visualizer, json formatter, json editor, json parser, json to tree view, json to diagram, json graph, json beautifier, json validator, json to csv, json to yaml, json minifier, json schema, json data transformer, json api, online json viewer, online json formatter, online json editor, json tool"
         applicationCategory="DeveloperApplication"
-        aggregateRating={{ ratingValue: "4.9", ratingCount: "19" }}
+        aggregateRating={{ ratingValue: 4.9, ratingCount: 19 }}
+        offers={{ price: 0, priceCurrency: "USD" }}
       />
       <MantineProvider
         colorSchemeManager={colorSchemeManager}
