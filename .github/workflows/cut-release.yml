@@ -64,9 +64,25 @@ jobs:
 
       - name: Install release tooling (mise)
         # Installs mise + only the pinned release tools from .mise.toml.
+        # Same install_args as the "Release and Publish" github-release job
+        # so both share one mise-action cache key.
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           install_args: gitleaks git-cliff
+        # A corrupted CDN download fails mise's checksum gate; the next step
+        # retries rather than letting a flake block a release.
+        continue-on-error: true
+
+      - name: Verify release tooling (retry once on flaky downloads)
+        run: |
+          set -euo pipefail
+          if ! mise exec gitleaks -- gitleaks version >/dev/null 2>&1 \
+             || ! mise exec git-cliff -- git-cliff --version >/dev/null 2>&1; then
+            echo "::warning::release tooling unhealthy; forcing reinstall (CDN/checksum flake)"
+            mise install gitleaks git-cliff --force
+          fi
+          mise exec gitleaks -- gitleaks version
+          mise exec git-cliff -- git-cliff --version
 
       - name: Scan for leaked secrets (gitleaks)
         # Hard gate: a leak stops the release before any tag exists.
