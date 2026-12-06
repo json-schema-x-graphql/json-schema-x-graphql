@@ -39,7 +39,7 @@
   },
   "dependencies": {
     "@faker-js/faker": "^10.6.0",
-    "@graphql-hive/gateway": "^3.0.0",
+    "@graphql-hive/gateway": "^3.0.1",
     "@graphql-mesh/cli": "^0.103.4",
     "@graphql-mesh/graphql": "^0.107.3",
     "@graphql-mesh/runtime": "^0.109.3",
@@ -62,7 +62,7 @@
   },
   "devDependencies": {
     "@apollo/rover": "^1.1.0",
-    "concurrently": "^10.0.7",
+    "concurrently": "^10.1.0",
     "nodemon": "^3.1.14"
   },
   "engines": {
