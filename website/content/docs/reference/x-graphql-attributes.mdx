@@ -6,8 +6,8 @@ title: X-GraphQL Attribute Reference
 
 **Complete catalog of all x-graphql-\* extensions for JSON Schema to GraphQL conversion**
 
-Version: 2.0.0  
-Last Updated: January 2025
+Version: 2.11.0
+Last Updated: December 2026
 
 ---
 
@@ -48,8 +48,8 @@ All attributes follow the pattern: `x-graphql-{category}-{name}`
 
 ### `x-graphql-type-name`
 
-**Type**: `string`  
-**Scope**: Object, Enum  
+**Type**: `string`
+**Scope**: Object, Enum
 **Priority**: P0
 
 Specifies the exact GraphQL type name to use instead of the auto-generated name.
@@ -84,8 +84,8 @@ type User {
 
 ### `x-graphql-type-kind`
 
-**Type**: `string` (enum)  
-**Scope**: Object  
+**Type**: `string` (enum)
+**Scope**: Object
 **Priority**: P0
 
 Defines the GraphQL type kind. Overrides default behavior (objects become `OBJECT` by default).
@@ -138,8 +138,8 @@ union SearchResult = User | Product
 
 ### `x-graphql-implements`
 
-**Type**: `string[]`  
-**Scope**: Object  
+**Type**: `string[]`
+**Scope**: Object
 **Priority**: P1
 
 Specifies which GraphQL interfaces this type implements.
@@ -176,8 +176,8 @@ type User implements Node & Timestamped {
 
 ### `x-graphql-union-types`
 
-**Type**: `string[]`  
-**Scope**: Object (with `x-graphql-type-kind: "UNION"`)  
+**Type**: `string[]`
+**Scope**: Object (with `x-graphql-type-kind: "UNION"`)
 **Priority**: P1
 
 Lists the member types for a union type.
@@ -207,8 +207,8 @@ union SearchResult = User | Product | Post
 
 ### `x-graphql-type-directives`
 
-**Type**: `object[]`  
-**Scope**: Object  
+**Type**: `object[]`
+**Scope**: Object
 **Priority**: P2
 
 Custom directives to apply to the type definition.
@@ -240,8 +240,8 @@ type User @cacheControl(maxAge: 60) @auth(requires: USER) {
 
 ### `x-graphql-field-name`
 
-**Type**: `string`  
-**Scope**: Property  
+**Type**: `string`
+**Scope**: Property
 **Priority**: P0
 
 Specifies the exact GraphQL field name (overrides case conversion).
@@ -274,8 +274,8 @@ id: String
 
 ### `x-graphql-field-type`
 
-**Type**: `string`  
-**Scope**: Property  
+**Type**: `string`
+**Scope**: Property
 **Priority**: P0
 
 Overrides the auto-inferred GraphQL type for a field.
@@ -317,8 +317,8 @@ createdAt: DateTime
 
 ### `x-graphql-field-non-null`
 
-**Type**: `boolean`  
-**Scope**: Property  
+**Type**: `boolean`
+**Scope**: Property
 **Priority**: P0
 
 Explicitly marks a field as non-nullable (adds `!` in GraphQL).
@@ -348,8 +348,8 @@ email: String!
 
 ### `x-graphql-nullable`
 
-**Type**: `boolean`  
-**Scope**: Property  
+**Type**: `boolean`
+**Scope**: Property
 **Priority**: P0
 
 Forces a field to be nullable in GraphQL, even if it's in JSON Schema `required` array.
@@ -383,8 +383,8 @@ optionalField: String
 
 ### `x-graphql-field-list-item-non-null`
 
-**Type**: `boolean`  
-**Scope**: Array property  
+**Type**: `boolean`
+**Scope**: Array property
 **Priority**: P1
 
 Makes list items non-nullable (creates `[Type!]` instead of `[Type]`).
@@ -413,8 +413,8 @@ tags: [String!]
 
 ### `x-graphql-skip`
 
-**Type**: `boolean`  
-**Scope**: Property or Object  
+**Type**: `boolean`
+**Scope**: Property or Object
 **Priority**: P0
 
 Completely excludes a field or type from GraphQL SDL generation.
@@ -466,8 +466,8 @@ type User {
 
 ### `x-graphql-field-directives`
 
-**Type**: `object[]`  
-**Scope**: Property  
+**Type**: `object[]`
+**Scope**: Property
 **Priority**: P2
 
 Custom directives to apply to the field.
@@ -500,8 +500,8 @@ email: String @deprecated(reason: "Use 'emailAddress' instead")
 
 ### `x-graphql-field-arguments`
 
-**Type**: `object`  
-**Scope**: Property  
+**Type**: `object`
+**Scope**: Property
 **Priority**: P2
 
 Defines arguments for a field (for query/mutation fields).
@@ -533,8 +533,8 @@ user(id: ID!): User
 
 ### `x-graphql-federation-keys`
 
-**Type**: `string | string[]`  
-**Scope**: Object  
+**Type**: `string | string[]`
+**Scope**: Object
 **Priority**: P1
 
 Defines entity keys for Apollo Federation. Can be a single key or multiple keys.
@@ -595,8 +595,8 @@ type Account @key(fields: "organizationId accountId") {
 
 ### `x-graphql-federation-shareable`
 
-**Type**: `boolean`  
-**Scope**: Object  
+**Type**: `boolean`
+**Scope**: Object
 **Priority**: P1
 
 Marks a type as shareable across multiple subgraphs (Federation v2).
@@ -624,8 +624,8 @@ type Product @shareable {
 
 ### `x-graphql-federation-external`
 
-**Type**: `boolean`  
-**Scope**: Property  
+**Type**: `boolean`
+**Scope**: Property
 **Priority**: P1
 
 Marks a field as owned by another subgraph.
@@ -655,8 +655,8 @@ type Product {
 
 ### `x-graphql-federation-requires`
 
-**Type**: `string | string[]`  
-**Scope**: Property  
+**Type**: `string | string[]`
+**Scope**: Property
 **Priority**: P1
 
 Specifies fields from another subgraph required to resolve this field.
@@ -684,8 +684,8 @@ shippingEstimate: Float @requires(fields: "weight dimensions")
 
 ### `x-graphql-federation-provides`
 
-**Type**: `string | string[]`  
-**Scope**: Property  
+**Type**: `string | string[]`
+**Scope**: Property
 **Priority**: P1
 
 Specifies which fields from a related type this field can provide.
@@ -714,8 +714,8 @@ seller: User @provides(fields: "email username")
 
 ### `x-graphql-federation-override-from`
 
-**Type**: `string`  
-**Scope**: Property  
+**Type**: `string`
+**Scope**: Property
 **Priority**: P1
 
 Marks a field as migrated from another subgraph.
@@ -745,8 +745,8 @@ legacyField: String @override(from: "legacy-service")
 
 ### `x-graphql-description`
 
-**Type**: `string`  
-**Scope**: Object, Property  
+**Type**: `string`
+**Scope**: Object, Property
 **Priority**: P0
 
 GraphQL-specific description that overrides JSON Schema `description`.
@@ -791,8 +791,8 @@ type User {
 
 ### `x-graphql-scalar`
 
-**Type**: `object`  
-**Scope**: String/Number types  
+**Type**: `object`
+**Scope**: String/Number types
 **Priority**: P2
 
 Defines a custom scalar type with metadata.
@@ -825,8 +825,8 @@ scalar Email @specifiedBy(url: "https://tools.ietf.org/html/rfc5322")
 
 ### `x-graphql-type`
 
-**Type**: `string | object`  
-**Scope**: Object  
+**Type**: `string | object`
+**Scope**: Object
 **Status**: ⚠️ Deprecated (use `x-graphql-type-name` and `x-graphql-type-kind`)
 
 Legacy attribute for specifying type name and kind.
@@ -962,6 +962,6 @@ type User implements Node & Timestamped
 
 ---
 
-**Version**: 2.0.0  
-**Last Updated**: January 2025  
+**Version**: 2.11.0
+**Last Updated**: December 2026
 **Status**: ✅ Complete
