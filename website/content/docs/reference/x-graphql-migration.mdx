@@ -6,8 +6,8 @@ title: X-GraphQL Migration Guide
 
 **Upgrading to x-graphql v2.0 - Breaking Changes, Migration Paths, and Automated Tools**
 
-Version: 2.0.0  
-Last Updated: January 2025
+Version: 2.11.0
+Last Updated: December 2026
 
 ---
 
@@ -33,10 +33,10 @@ X-GraphQL v2.0 introduces a standardized namespace structure and naming conventi
 
 ### What's New in v2.0
 
-✅ **Consistent Naming**: All attributes follow `x-graphql-{category}-{name}` pattern  
-✅ **Federation Namespace**: Federation attributes now prefixed `x-graphql-federation-*`  
-✅ **P0 Features**: Core features like `skip`, `nullable`, `description` fully supported  
-✅ **Better Validation**: Comprehensive schema validation and linting  
+✅ **Consistent Naming**: All attributes follow `x-graphql-{category}-{name}` pattern
+✅ **Federation Namespace**: Federation attributes now prefixed `x-graphql-federation-*`
+✅ **P0 Features**: Core features like `skip`, `nullable`, `description` fully supported
+✅ **Better Validation**: Comprehensive schema validation and linting
 ✅ **Migration Tools**: Automated scripts for most changes
 
 ### Migration Timeline
@@ -243,9 +243,9 @@ Best for:
 **Node.js**:
 
 ```bash
-npm install -g json-schema-x-graphql@2.0.0
+npm install -g json-schema-x-graphql
 # or
-npx json-schema-x-graphql@2.0.0 migrate
+npx json-schema-x-graphql migrate
 ```
 
 **Standalone Script**:
@@ -508,7 +508,7 @@ If you want different descriptions for GraphQL vs JSON Schema:
 **Node.js Validator**:
 
 ```bash
-npm install -g json-schema-x-graphql@2.0.0
+npm install -g json-schema-x-graphql
 json-schema-x-graphql validate ./schemas/**/*.json
 ```
 
@@ -819,6 +819,6 @@ git revert <migration-commit-hash>
 
 ---
 
-**Version**: 2.0.0  
-**Last Updated**: January 2025  
+**Version**: 2.11.0
+**Last Updated**: December 2026
 **Status**: ✅ Complete
