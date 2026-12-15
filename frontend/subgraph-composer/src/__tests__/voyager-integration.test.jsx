@@ -5,6 +5,10 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import App from "../App";
 
+// @xyflow/react v13 is ESM-only; mock it so jest's CJS require chain works
+// (matches erDiagramPanel.test.jsx).
+jest.mock("@xyflow/react", () => require("./__mocks__/xyflowReact.js"));
+
 jest.mock("../components/CodeMirrorEditor", () => {
   const React = require("react");
   return {
