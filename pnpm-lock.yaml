@@ -533,7 +533,7 @@ importers:
         version: 17.1.0
       graphql-editor:
         specifier: ^7.3.1
-        version: 7.3.1(@emotion/css@11.13.5)(@monaco-editor/react@4.7.0(monaco-editor@0.55.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.12)(@types/react@18.3.31)(css-loader@7.1.4(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.34)))(date-fns@3.6.0)(file-loader@6.2.0(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.34)))(graphql@17.1.0)(monaco-editor@0.55.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.34))(worker-loader@3.0.8(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.34)))
+        version: 7.3.1(@emotion/css@11.13.5)(@monaco-editor/react@4.7.0(monaco-editor@0.55.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.12)(@types/react@18.3.31)(css-loader@7.1.4(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.35)))(date-fns@3.6.0)(file-loader@6.2.0(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.35)))(graphql@17.1.0)(monaco-editor@0.55.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.35))(worker-loader@3.0.8(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.35)))
       graphql-voyager:
         specifier: ^2.1.0
         version: 2.1.0(@types/react@18.3.31)(graphql@17.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -8338,6 +8338,10 @@ packages:
     resolution: {integrity: sha512-P1Qzj0XXZjMda74C7qiVnBG90UKNbyNUAOeQRBW8X63RsIMV57gevRqjnkELdwtZ/S2/uQFksJhmwuN8xShLPw==}
     engines: {node: ^10 || ^12 || >=14}
 
+  postcss@8.5.35:
+    resolution: {integrity: sha512-BcO2AITrmcLMT9E6ePMePF2b8zIO3bDQrwcojnCZFncJ0V5cdITS09TOST7mj1wm/lCCMPmwkYUX3kY5zdLifA==}
+    engines: {node: ^10 || ^12 || >=14}
+
   prelude-ls@1.2.1:
     resolution: {integrity: sha512-vkcDPrRZo1QZLbn5RLGPpg/WmIQ65qoWWhcGKf/b5eplkkarX0m9z8ppCat4mlOqUsWpyNuYgO3VRyrYHSzX5g==}
     engines: {node: '>= 0.8.0'}
@@ -15236,18 +15240,18 @@ snapshots:
       shebang-command: 2.0.0
       which: 2.0.2
 
-  css-loader@7.1.4(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.34)):
+  css-loader@7.1.4(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.35)):
     dependencies:
-      icss-utils: 5.1.0(postcss@8.5.34)
-      postcss: 8.5.34
-      postcss-modules-extract-imports: 3.1.0(postcss@8.5.34)
-      postcss-modules-local-by-default: 4.2.0(postcss@8.5.34)
-      postcss-modules-scope: 3.2.1(postcss@8.5.34)
-      postcss-modules-values: 4.0.0(postcss@8.5.34)
+      icss-utils: 5.1.0(postcss@8.5.35)
+      postcss: 8.5.35
+      postcss-modules-extract-imports: 3.1.0(postcss@8.5.35)
+      postcss-modules-local-by-default: 4.2.0(postcss@8.5.35)
+      postcss-modules-scope: 3.2.1(postcss@8.5.35)
+      postcss-modules-values: 4.0.0(postcss@8.5.35)
       postcss-value-parser: 4.2.0
       semver: 7.8.6
     optionalDependencies:
-      webpack: 5.113.0(lightningcss@1.33.0)(postcss@8.5.34)
+      webpack: 5.113.0(lightningcss@1.33.0)(postcss@8.5.35)
 
   css.escape@1.5.1: {}
 
@@ -16277,11 +16281,11 @@ snapshots:
     dependencies:
       flat-cache: 6.1.23
 
-  file-loader@6.2.0(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.34)):
+  file-loader@6.2.0(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.35)):
     dependencies:
       loader-utils: 2.0.4
       schema-utils: 3.3.0
-      webpack: 5.113.0(lightningcss@1.33.0)(postcss@8.5.34)
+      webpack: 5.113.0(lightningcss@1.33.0)(postcss@8.5.35)
 
   file-saver@2.0.5: {}
 
@@ -16543,15 +16547,15 @@ snapshots:
       - typescript
       - utf-8-validate
 
-  graphql-editor-worker@7.3.1(@types/node@26.6.12)(graphql@17.1.0)(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.34))(worker-loader@3.0.8(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.34))):
+  graphql-editor-worker@7.3.1(@types/node@26.6.12)(graphql@17.1.0)(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.35))(worker-loader@3.0.8(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.35))):
     dependencies:
       '@qix/elkjs-patched': 0.8.0-patch3
       d3: 7.9.0
       elkjs: 0.8.2
       graphql-js-tree: 3.0.4(graphql@17.1.0)
       graphql-language-service: 3.2.5(@types/node@26.6.12)(graphql@17.1.0)
-      webpack: 5.113.0(lightningcss@1.33.0)(postcss@8.5.34)
-      worker-loader: 3.0.8(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.34))
+      webpack: 5.113.0(lightningcss@1.33.0)(postcss@8.5.35)
+      worker-loader: 3.0.8(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.35))
     transitivePeerDependencies:
       - '@types/node'
       - bufferutil
@@ -16560,7 +16564,7 @@ snapshots:
       - graphql
       - utf-8-validate
 
-  graphql-editor@7.3.1(@emotion/css@11.13.5)(@monaco-editor/react@4.7.0(monaco-editor@0.55.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.12)(@types/react@18.3.31)(css-loader@7.1.4(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.34)))(date-fns@3.6.0)(file-loader@6.2.0(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.34)))(graphql@17.1.0)(monaco-editor@0.55.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.34))(worker-loader@3.0.8(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.34))):
+  graphql-editor@7.3.1(@emotion/css@11.13.5)(@monaco-editor/react@4.7.0(monaco-editor@0.55.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.12)(@types/react@18.3.31)(css-loader@7.1.4(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.35)))(date-fns@3.6.0)(file-loader@6.2.0(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.35)))(graphql@17.1.0)(monaco-editor@0.55.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.35))(worker-loader@3.0.8(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.35))):
     dependencies:
       '@aexol-studio/hooks': 0.2.26(react@19.3.1)
       '@aexol-studio/styling-system': 0.2.26(@emotion/css@11.13.5)(@emotion/react@11.14.0(@types/react@18.3.31)(react@19.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@19.3.1))(@types/react@18.3.31)(react@19.3.1))(date-fns@3.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -16568,14 +16572,14 @@ snapshots:
       '@emotion/styled': 11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@19.3.1))(@types/react@18.3.31)(react@19.3.1)
       '@monaco-editor/react': 4.7.0(monaco-editor@0.55.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       color2k: 1.2.5
-      css-loader: 7.1.4(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.34))
+      css-loader: 7.1.4(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.35))
       d3: 7.9.0
       diff: 5.2.2
-      file-loader: 6.2.0(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.34))
+      file-loader: 6.2.0(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.35))
       file-saver: 2.0.5
       framer-motion: 10.18.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       fuzzyjs: 5.0.1
-      graphql-editor-worker: 7.3.1(@types/node@26.6.12)(graphql@17.1.0)(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.34))(worker-loader@3.0.8(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.34)))
+      graphql-editor-worker: 7.3.1(@types/node@26.6.12)(graphql@17.1.0)(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.35))(worker-loader@3.0.8(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.35)))
       graphql-js-tree: 3.0.4(graphql@17.1.0)
       graphql-language-service: 3.2.5(@types/node@26.6.12)(graphql@17.1.0)
       html-to-image: 1.11.13
@@ -16587,8 +16591,8 @@ snapshots:
       react-zoom-pan-pinch: 3.7.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       remarkable: 2.0.1
       unstated-next: 1.1.0
-      webpack: 5.113.0(lightningcss@1.33.0)(postcss@8.5.34)
-      worker-loader: 3.0.8(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.34))
+      webpack: 5.113.0(lightningcss@1.33.0)(postcss@8.5.35)
+      worker-loader: 3.0.8(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.35))
       yup: 1.7.1
     transitivePeerDependencies:
       - '@emotion/css'
@@ -16968,9 +16972,9 @@ snapshots:
     dependencies:
       safer-buffer: 2.1.2
 
-  icss-utils@5.1.0(postcss@8.5.34):
+  icss-utils@5.1.0(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
 
   ignore@5.3.2: {}
 
@@ -18561,15 +18565,15 @@ snapshots:
 
   minimist@1.2.8: {}
 
-  minimizer-webpack-plugin@5.16.0(lightningcss@1.33.0)(postcss@8.5.34)(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.34)):
+  minimizer-webpack-plugin@5.16.0(lightningcss@1.33.0)(postcss@8.5.35)(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.35)):
     dependencies:
       jest-worker: 27.5.1
-      schema-utils: 4.8.7(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.34))
+      schema-utils: 4.8.7(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.35))
       terser: 5.51.4
-      webpack: 5.113.0(lightningcss@1.33.0)(postcss@8.5.34)
+      webpack: 5.113.0(lightningcss@1.33.0)(postcss@8.5.35)
     optionalDependencies:
       lightningcss: 1.33.0
-      postcss: 8.5.34
+      postcss: 8.5.35
 
   minimizer-webpack-plugin@5.16.0(webpack@5.113.0):
     dependencies:
@@ -19100,34 +19104,34 @@ snapshots:
       tsx: 4.23.15
       yaml: 2.9.1
 
-  postcss-modules-extract-imports@3.1.0(postcss@8.5.34):
+  postcss-modules-extract-imports@3.1.0(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
 
-  postcss-modules-local-by-default@4.2.0(postcss@8.5.34):
+  postcss-modules-local-by-default@4.2.0(postcss@8.5.35):
     dependencies:
-      icss-utils: 5.1.0(postcss@8.5.34)
-      postcss: 8.5.34
+      icss-utils: 5.1.0(postcss@8.5.35)
+      postcss: 8.5.35
       postcss-selector-parser: 7.2.1
       postcss-value-parser: 4.2.0
 
-  postcss-modules-scope@3.2.1(postcss@8.5.34):
+  postcss-modules-scope@3.2.1(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
       postcss-selector-parser: 7.2.1
 
-  postcss-modules-values@4.0.0(postcss@8.5.34):
+  postcss-modules-values@4.0.0(postcss@8.5.35):
     dependencies:
-      icss-utils: 5.1.0(postcss@8.5.34)
-      postcss: 8.5.34
+      icss-utils: 5.1.0(postcss@8.5.35)
+      postcss: 8.5.35
 
   postcss-safe-parser@7.0.1(postcss@8.5.25):
     dependencies:
       postcss: 8.5.25
 
-  postcss-scss@4.0.9(postcss@8.5.34):
+  postcss-scss@4.0.9(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
 
   postcss-selector-parser@7.2.1:
     dependencies:
@@ -19142,6 +19146,12 @@ snapshots:
       source-map-js: 1.2.2
 
   postcss@8.5.34:
+    dependencies:
+      nanoid: 3.3.18
+      picocolors: 1.1.1
+      source-map-js: 1.2.2
+
+  postcss@8.5.35:
     dependencies:
       nanoid: 3.3.18
       picocolors: 1.1.1
@@ -19698,14 +19708,14 @@ snapshots:
       ajv: 6.15.0
       ajv-keywords: 3.5.2(ajv@6.15.0)
 
-  schema-utils@4.8.7(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.34)):
+  schema-utils@4.8.7(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.35)):
     dependencies:
       '@types/json-schema': 7.0.15
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)
       ajv-keywords: 5.1.0(ajv@8.20.0)
     optionalDependencies:
-      webpack: 5.113.0(lightningcss@1.33.0)(postcss@8.5.34)
+      webpack: 5.113.0(lightningcss@1.33.0)(postcss@8.5.35)
 
   schema-utils@4.8.7(webpack@5.113.0):
     dependencies:
@@ -20084,8 +20094,8 @@ snapshots:
       eslint-scope: 8.4.0
       eslint-visitor-keys: 4.2.1
       espree: 10.4.0
-      postcss: 8.5.34
-      postcss-scss: 4.0.9(postcss@8.5.34)
+      postcss: 8.5.35
+      postcss-scss: 4.0.9(postcss@8.5.35)
       postcss-selector-parser: 7.2.1
       semver: 7.8.6
     optionalDependencies:
@@ -20699,7 +20709,7 @@ snapshots:
       esbuild: 0.25.12
       fdir: 6.5.0(picomatch@4.0.7)
       picomatch: 4.0.7
-      postcss: 8.5.34
+      postcss: 8.5.35
       rollup: 4.70.2
       tinyglobby: 0.2.17
     optionalDependencies:
@@ -20828,7 +20838,7 @@ snapshots:
       - svgo
       - uglify-js
 
-  webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.34):
+  webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.35):
     dependencies:
       '@types/estree': 1.0.11
       '@types/json-schema': 7.0.15
@@ -20841,8 +20851,8 @@ snapshots:
       events: 3.3.0
       graceful-fs: 4.2.12
       mime-db: 1.54.0
-      minimizer-webpack-plugin: 5.16.0(lightningcss@1.33.0)(postcss@8.5.34)(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.34))
-      schema-utils: 4.8.7(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.34))
+      minimizer-webpack-plugin: 5.16.0(lightningcss@1.33.0)(postcss@8.5.35)(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.35))
+      schema-utils: 4.8.7(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.35))
       tapable: 2.3.6
       watchpack: 2.6.4
       webpack-sources: 3.7.1
@@ -20945,11 +20955,11 @@ snapshots:
 
   wordwrap@1.0.0: {}
 
-  worker-loader@3.0.8(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.34)):
+  worker-loader@3.0.8(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.35)):
     dependencies:
       loader-utils: 2.0.4
       schema-utils: 3.3.0
-      webpack: 5.113.0(lightningcss@1.33.0)(postcss@8.5.34)
+      webpack: 5.113.0(lightningcss@1.33.0)(postcss@8.5.35)
 
   wrap-ansi@10.0.2:
     dependencies:
