@@ -497,8 +497,11 @@ jobs:
   github-release:
     name: Create GitHub Release
     runs-on: ubuntu-latest
-    needs: [build]
-    if: needs.build.outputs.dry_run == 'false'
+    # Wait for the publish attempts so registry status in the notes reflects
+    # their actual outcome. Publish jobs use continue-on-error, so failing
+    # registry uploads never block the GitHub binary release.
+    needs: [build, publish-node, publish-rust]
+    if: always() && needs.build.result == 'success' && needs.build.outputs.dry_run == 'false'
     permissions:
       contents: write
       attestations: write
@@ -637,16 +640,51 @@ jobs:
             echo "sha256sum -c SHA256SUMS.txt"
             echo '```'
             echo
-            echo "### npm"
+            echo "### Registry publication"
             echo
-            echo "Both Node packages were published with provenance and are installable via:"
+            echo "The binary artifacts above are attached to this GitHub Release regardless of registry status."
+            echo "Registry uploads are performed by the \`Publish Node packages to npm\` and"
+            echo "\`Publish Rust crate to crates.io\` jobs in the"
+            echo "[workflow run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID});"
+            echo "check those jobs for the authoritative upload result."
+            echo
+            npm_core_available=false
+            npm_cli_available=false
+            crate_available=false
+            if curl -fsS --max-time 15 "https://registry.npmjs.org/@json-schema-x-graphql/core/${VERSION}" >/dev/null 2>&1; then
+              npm_core_available=true
+            fi
+            if curl -fsS --max-time 15 "https://registry.npmjs.org/@json-schema-x-graphql/cli/${VERSION}" >/dev/null 2>&1; then
+              npm_cli_available=true
+            fi
+            if curl -fsS --max-time 15 -A "json-schema-x-graphql-release-check/1.0" \
+              "https://crates.io/api/v1/crates/json-schema-x-graphql/${VERSION}" 2>/dev/null |
+              node -e 'const s = require("fs").readFileSync(0, "utf8"); if (!s) process.exit(1); const d = JSON.parse(s); process.exit((d.versions ?? []).some((v) => v.num === process.argv[1]) ? 0 : 1)' "${VERSION}"; then
+              crate_available=true
+            fi
+            echo
+            echo "#### npm"
+            echo
+            if [ "${npm_core_available}" = true ] && [ "${npm_cli_available}" = true ]; then
+              echo "Both Node packages are confirmed available on npm:"
+            else
+              echo "**Not confirmed on npm.** Check the publish jobs in the workflow run above"
+              echo "before relying on npm for this version; the commands below only work once published."
+            fi
             echo
             echo '```'
             echo "npm install @json-schema-x-graphql/core@${VERSION}"
             echo "npm install @json-schema-x-graphql/cli@${VERSION}"
             echo '```'
             echo
-            echo "### crates.io"
+            echo "#### crates.io"
+            echo
+            if [ "${crate_available}" = true ]; then
+              echo "The crate is confirmed available on crates.io:"
+            else
+              echo "**Not confirmed on crates.io.** Check the \`Publish Rust crate to crates.io\` job"
+              echo "in the workflow run above before relying on cargo for this version."
+            fi
             echo
             echo '```'
             echo "cargo install json-schema-x-graphql --version ${VERSION} --locked"
