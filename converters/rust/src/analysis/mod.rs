@@ -292,8 +292,8 @@ mod tests {
         });
         let stats = compute_stats(&schema);
         assert_eq!(stats.federated_types.len(), 2);
-        assert!(stats.federated_types.contains(&"User".to_string()));
-        assert!(stats.federated_types.contains(&"Order".to_string()));
+        assert!(stats.federated_types.iter().any(|name| name == "User"));
+        assert!(stats.federated_types.iter().any(|name| name == "Order"));
     }
 
     #[test]

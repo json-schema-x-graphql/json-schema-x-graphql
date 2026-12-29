@@ -190,7 +190,7 @@ impl ComprehensiveValidator {
                 // Check for $ref
                 if let Some(ref_val) = obj.get("$ref") {
                     if let Some(ref_str) = ref_val.as_str() {
-                        if path.contains(&ref_str.to_string()) {
+                        if path.iter().any(|item| item == ref_str) {
                             return true;
                         }
                         path.push(ref_str.to_string());
