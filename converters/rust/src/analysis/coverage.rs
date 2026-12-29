@@ -322,10 +322,12 @@ mod tests {
         assert!(report.overall_coverage_percent < 100.0);
         assert!(report.type_coverages[0]
             .missing_fields
-            .contains(&"name".to_string()));
+            .iter()
+            .any(|field| field == "name"));
         assert!(report.type_coverages[0]
             .missing_fields
-            .contains(&"email".to_string()));
+            .iter()
+            .any(|field| field == "email"));
     }
 
     #[test]
