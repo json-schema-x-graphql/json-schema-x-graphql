@@ -27,8 +27,8 @@ overrides:
   graphql-scalars@<2.0.1: ^2.0.1
   image-size: ^2.0.3
   image-size@<2.0.3: ^2.0.3
-  minimatch: ^11.0.10
-  minimatch@<11.0.10: ^11.0.10
+  minimatch: ^11.0.25
+  minimatch@<11.0.25: ^11.0.25
   ts-deepmerge: ^8.0.0
   ts-deepmerge@<8.0.0: ^8.0.0
   undici: ^8.12.2
