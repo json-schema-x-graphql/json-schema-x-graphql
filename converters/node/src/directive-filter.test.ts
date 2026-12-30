@@ -12,6 +12,7 @@ import {
   ensureFederationDirectives,
   sdlHasFederationDirectives,
   FEDERATION_DIRECTIVES_SDL,
+  FEDERATION_VERSION,
   federationLinkDirective,
   FEDERATION_IMPORTS,
 } from "./directive-filter";
@@ -30,6 +31,9 @@ describe("classifyDirective", () => {
     expect(classifyDirective("@external")).toBe("federation");
     expect(classifyDirective("@requires")).toBe("federation");
     expect(classifyDirective("@authenticated")).toBe("federation");
+    expect(classifyDirective("@context")).toBe("federation");
+    expect(classifyDirective("@fromContext")).toBe("federation");
+    expect(classifyDirective("@cacheTag")).toBe("federation");
   });
 
   it("classifies the @link directive as federation", () => {
@@ -309,7 +313,8 @@ describe("federationLinkDirective", () => {
   it("produces an @link extend schema directive", () => {
     const link = federationLinkDirective();
     expect(link).toContain("@link");
-    expect(link).toContain("2.9");
+    expect(link).toContain(`federation/v${FEDERATION_VERSION}`);
+    expect(link).toContain("2.15");
     expect(link).toContain("@key");
   });
 });
@@ -329,5 +334,37 @@ describe("FEDERATION_DIRECTIVES_SDL", () => {
     expect(FEDERATION_DIRECTIVES_SDL).toContain("directive @authenticated");
     expect(FEDERATION_DIRECTIVES_SDL).toContain("directive @constraint");
     expect(FEDERATION_DIRECTIVES_SDL).toContain("directive @cache");
+  });
+
+  it("matches the Federation 2.x subgraph spec directive signatures", () => {
+    // @shareable is repeatable since Federation 2.2.
+    expect(FEDERATION_DIRECTIVES_SDL).toContain(
+      "directive @shareable repeatable on FIELD_DEFINITION | OBJECT",
+    );
+    // @external has no `reason` argument in the subgraph spec SDL.
+    expect(FEDERATION_DIRECTIVES_SDL).toContain(
+      "directive @external on FIELD_DEFINITION | OBJECT",
+    );
+    expect(FEDERATION_DIRECTIVES_SDL).not.toContain(
+      "directive @external(reason:",
+    );
+    // @composeDirective takes a non-null `name`.
+    expect(FEDERATION_DIRECTIVES_SDL).toContain(
+      "directive @composeDirective(name: String!) repeatable on SCHEMA",
+    );
+    // @context/@fromContext (Federation 2.8) and @cacheTag (2.12) are declared.
+    expect(FEDERATION_DIRECTIVES_SDL).toContain(
+      "directive @context(name: String!) repeatable on INTERFACE | OBJECT | UNION",
+    );
+    expect(FEDERATION_DIRECTIVES_SDL).toContain(
+      "directive @fromContext(field: ContextFieldValue) on ARGUMENT_DEFINITION",
+    );
+    expect(FEDERATION_DIRECTIVES_SDL).toContain(
+      "directive @cacheTag(format: String!) repeatable on OBJECT | FIELD_DEFINITION",
+    );
+  });
+
+  it("parses as valid GraphQL SDL", () => {
+    expect(() => parse(FEDERATION_DIRECTIVES_SDL)).not.toThrow();
   });
 });
