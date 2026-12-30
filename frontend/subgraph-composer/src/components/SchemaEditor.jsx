@@ -1,6 +1,7 @@
 import React, { Suspense } from "react";
 import "./SchemaEditor.css";
 import { formatJsonSchema, validateJsonSchema } from "../lib/converter";
+import { normalizeSchemaContent } from "../lib/schemaContent.js";
 import { Button, Badge, Icon, Spinner } from "./ui/index.js";
 
 // Lazy load the JSON editor only when needed
@@ -23,7 +24,7 @@ export default function SchemaEditor({
 
   const handleFormat = () => {
     try {
-      const formatted = formatJsonSchema(schema.content);
+      const formatted = formatJsonSchema(normalizeSchemaContent(schema.content));
       onUpdate(formatted);
       setError(null);
     } catch (err) {
@@ -33,8 +34,10 @@ export default function SchemaEditor({
 
   const handleValidate = () => {
     try {
-      JSON.parse(schema.content);
-      const validation = validateJsonSchema(JSON.parse(schema.content));
+      JSON.parse(normalizeSchemaContent(schema.content));
+      const validation = validateJsonSchema(
+        JSON.parse(normalizeSchemaContent(schema.content)),
+      );
 
       if (validation.valid) {
         setError(null);
@@ -48,7 +51,7 @@ export default function SchemaEditor({
 
   const handleGenerate = async () => {
     try {
-      JSON.parse(schema.content);
+      JSON.parse(normalizeSchemaContent(schema.content));
       await onGenerate();
     } catch {
       setError(`Cannot generate: Invalid JSON`);
