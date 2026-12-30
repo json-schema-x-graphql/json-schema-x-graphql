@@ -8,8 +8,9 @@
 // no expression evaluation, no JSONPath, no other HTTP methods.
 //
 // The HTTP client is injectable and axios-compatible: it is called with a
-// single config object `{ method, url, headers, params, timeout, signal }`
-// and must resolve to `{ status, headers, data }`. Defaults to axios.
+// single config object `{ method, url, headers, params, timeout, signal,
+// maxContentLength, beforeRedirect }` and must resolve to
+// `{ status, headers, data }`. Defaults to axios.
 
 const axios = require("axios");
 
@@ -46,6 +47,38 @@ function getHeader(headers, name) {
   return undefined;
 }
 
+const DEFAULT_TIMEOUT_MS = 10000;
+
+// baseUrl is operator-committed config, but it is still parsed strictly:
+// credentials (`https://good@evil/`), query strings, and fragments would
+// let a binding silently target a different origin than it appears to.
+function isSafeBaseUrl(value) {
+  if (typeof value !== "string") return false;
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  return (
+    (url.protocol === "http:" || url.protocol === "https:") &&
+    url.username === "" &&
+    url.password === "" &&
+    url.search === "" &&
+    url.hash === ""
+  );
+}
+
+// encodeURIComponent leaves "." and ".." untouched; as a whole path
+// segment they are dot-segments that URL parsing would resolve against
+// the prefix, letting a caller argument climb out of the intended path.
+function encodePathValue(text) {
+  const encoded = encodeURIComponent(text);
+  if (encoded === ".") return "%2E";
+  if (encoded === "..") return "%2E%2E";
+  return encoded;
+}
+
 function validateBinding(binding, label) {
   if (!isPlainObject(binding)) {
     throw new RestBindingError(`Invalid REST binding for ${label}: must be an object`);
@@ -53,8 +86,10 @@ function validateBinding(binding, label) {
   if (binding.method !== "GET") {
     throw new RestBindingError(`Invalid REST binding for ${label}: method must be "GET"`);
   }
-  if (typeof binding.baseUrl !== "string" || !/^https?:\/\//.test(binding.baseUrl)) {
-    throw new RestBindingError(`Invalid REST binding for ${label}: baseUrl must be an http:// or https:// URL`);
+  if (!isSafeBaseUrl(binding.baseUrl)) {
+    throw new RestBindingError(
+      `Invalid REST binding for ${label}: baseUrl must be an http:// or https:// URL without credentials, query, or fragment`,
+    );
   }
   if (typeof binding.path !== "string" || !binding.path.startsWith("/")) {
     throw new RestBindingError(`Invalid REST binding for ${label}: path must be a string starting with "/"`);
@@ -116,7 +151,7 @@ function interpolate(template, { args, representations }, { encode }) {
       throw new RestBindingError(`Missing value for placeholder "{${parsed[1]}.${parsed[2]}}"`);
     }
     const text = String(value);
-    return encode ? encodeURIComponent(text) : text;
+    return encode ? encodePathValue(text) : text;
   });
 }
 
@@ -190,14 +225,29 @@ class RESTOrchestrationEngine {
     }
     const url = `${binding.baseUrl.replace(/\/+$/, "")}${path}`;
     const headers = { ...(binding.headers ?? {}) };
+    const baseOrigin = new URL(binding.baseUrl).origin;
+    // A redirecting upstream must not bounce the gateway to a different
+    // origin (e.g. an internal service); same-origin redirects still work.
+    const beforeRedirect = (options) => {
+      let targetOrigin;
+      try {
+        targetOrigin = options.href
+          ? new URL(options.href).origin
+          : new URL(
+              `${options.protocol}//${options.hostname}${options.port ? `:${options.port}` : ""}`,
+            ).origin;
+      } catch {
+        throw new Error("Blocked REST redirect with unparseable target");
+      }
+      if (targetOrigin !== baseOrigin) {
+        throw new Error("Blocked cross-origin REST redirect");
+      }
+    };
 
-    let timer;
-    let signal;
-    if (binding.timeoutMs !== undefined) {
-      const controller = new AbortController();
-      signal = controller.signal;
-      timer = setTimeout(() => controller.abort(), binding.timeoutMs);
-    }
+    const timeoutMs = binding.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    const controller = new AbortController();
+    const signal = controller.signal;
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
 
     let response;
     try {
@@ -206,8 +256,13 @@ class RESTOrchestrationEngine {
         url,
         params,
         headers,
-        timeout: binding.timeoutMs,
+        timeout: timeoutMs,
         signal,
+        // Enforce the size cap while streaming (axios node adapter), not
+        // only after the whole body has been buffered; the post-download
+        // check below still applies to injectable clients.
+        maxContentLength: binding.maxResponseBytes,
+        beforeRedirect,
       });
     } catch (error) {
       if (isTimeoutError(error)) {

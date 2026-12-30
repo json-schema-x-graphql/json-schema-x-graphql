@@ -49,6 +49,26 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+// baseUrl must be a plain http(s) origin/prefix: credentials
+// (`https://good@evil/`), query strings, and fragments would let a
+// binding silently target a different origin than it appears to.
+function isSafeBaseUrl(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  return (
+    (url.protocol === "http:" || url.protocol === "https:") &&
+    url.username === "" &&
+    url.password === "" &&
+    url.search === "" &&
+    url.hash === ""
+  );
+}
+
 function validatePlaceholders(
   template: string,
   declaredArgs: Set<string> | null,
@@ -120,18 +140,14 @@ export function validateRestBinding(
     });
   }
 
-  if (binding.baseUrl !== undefined) {
-    if (
-      typeof binding.baseUrl !== "string" ||
-      !/^https?:\/\//.test(binding.baseUrl)
-    ) {
-      errors.push({
-        path: `${path}.baseUrl`,
-        message: "x-rest-binding.baseUrl must be an http:// or https:// URL",
-        severity: "error",
-        attribute: "x-rest-binding",
-      });
-    }
+  if (binding.baseUrl !== undefined && !isSafeBaseUrl(binding.baseUrl)) {
+    errors.push({
+      path: `${path}.baseUrl`,
+      message:
+        "x-rest-binding.baseUrl must be an http:// or https:// URL without credentials, query, or fragment",
+      severity: "error",
+      attribute: "x-rest-binding",
+    });
   }
 
   const declaredArgs =

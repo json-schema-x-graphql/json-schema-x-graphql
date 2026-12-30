@@ -29,6 +29,25 @@ const VALID_PLACEHOLDER_PATTERN = /^(args|representations)\.([_A-Za-z][_0-9A-Za-
 function isPlainObject(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+// baseUrl must be a plain http(s) origin/prefix: credentials
+// (`https://good@evil/`), query strings, and fragments would let a
+// binding silently target a different origin than it appears to.
+function isSafeBaseUrl(value) {
+    if (typeof value !== "string")
+        return false;
+    let url;
+    try {
+        url = new URL(value);
+    }
+    catch {
+        return false;
+    }
+    return ((url.protocol === "http:" || url.protocol === "https:") &&
+        url.username === "" &&
+        url.password === "" &&
+        url.search === "" &&
+        url.hash === "");
+}
 function validatePlaceholders(template, declaredArgs, path, errors) {
     PLACEHOLDER_PATTERN.lastIndex = 0;
     let match;
@@ -87,16 +106,13 @@ export function validateRestBinding(binding, path, declaredArgNames) {
             attribute: "x-rest-binding",
         });
     }
-    if (binding.baseUrl !== undefined) {
-        if (typeof binding.baseUrl !== "string" ||
-            !/^https?:\/\//.test(binding.baseUrl)) {
-            errors.push({
-                path: `${path}.baseUrl`,
-                message: "x-rest-binding.baseUrl must be an http:// or https:// URL",
-                severity: "error",
-                attribute: "x-rest-binding",
-            });
-        }
+    if (binding.baseUrl !== undefined && !isSafeBaseUrl(binding.baseUrl)) {
+        errors.push({
+            path: `${path}.baseUrl`,
+            message: "x-rest-binding.baseUrl must be an http:// or https:// URL without credentials, query, or fragment",
+            severity: "error",
+            attribute: "x-rest-binding",
+        });
     }
     const declaredArgs = declaredArgNames !== undefined ? new Set(declaredArgNames) : null;
     if (typeof binding.path !== "string" || !binding.path.startsWith("/")) {
