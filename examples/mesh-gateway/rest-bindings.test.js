@@ -78,6 +78,14 @@ test("invalid bindings fail extraction with a specific path", () => {
     /x-graphql-operations\.queries\.geocode\.x-rest-binding\.method.*GET/,
   );
 
+  const credentialedBase = structuredClone(PILOT_SCHEMA);
+  credentialedBase["x-graphql-operations"].queries.geocode["x-rest-binding"].baseUrl =
+    "https://good.example@evil.example";
+  assert.throws(
+    () => buildRestBindingsDocument([{ endpoint: NOMINATIM, jsonSchema: credentialedBase }]),
+    /baseUrl: must be an http:\/\/ or https:\/\/ URL without credentials, query, or fragment/,
+  );
+
   const badPlaceholder = structuredClone(PILOT_SCHEMA);
   badPlaceholder["x-graphql-operations"].queries.geocode["x-rest-binding"].params.q =
     "{args.missing}";

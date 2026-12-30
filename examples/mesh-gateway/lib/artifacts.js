@@ -52,6 +52,26 @@ const MANIFEST_COMPILER_OPTIONS = {
   namingConvention: DEFAULT_CONVERTER_OPTIONS.namingConvention,
 };
 
+// baseUrl must be a plain http(s) origin/prefix: credentials
+// (`https://good@evil/`), query strings, and fragments would let a
+// binding silently target a different origin than it appears to.
+function isSafeBaseUrl(value) {
+  if (typeof value !== "string") return false;
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  return (
+    (url.protocol === "http:" || url.protocol === "https:") &&
+    url.username === "" &&
+    url.password === "" &&
+    url.search === "" &&
+    url.hash === ""
+  );
+}
+
 function compareCodeUnits(a, b) {
   if (a < b) return -1;
   if (a > b) return 1;
@@ -222,12 +242,10 @@ function validateRestBinding(binding, path, declaredArgNames) {
       `Invalid x-rest-binding at ${path}.method: must be "GET" (received ${JSON.stringify(binding.method)}).`,
     );
   }
-  if (binding.baseUrl !== undefined) {
-    if (typeof binding.baseUrl !== "string" || !/^https?:\/\//.test(binding.baseUrl)) {
-      throw new Error(
-        `Invalid x-rest-binding at ${path}.baseUrl: must be an http:// or https:// URL.`,
-      );
-    }
+  if (binding.baseUrl !== undefined && !isSafeBaseUrl(binding.baseUrl)) {
+    throw new Error(
+      `Invalid x-rest-binding at ${path}.baseUrl: must be an http:// or https:// URL without credentials, query, or fragment.`,
+    );
   }
   if (typeof binding.path !== "string" || !binding.path.startsWith("/")) {
     throw new Error(

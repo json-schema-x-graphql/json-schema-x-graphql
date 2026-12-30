@@ -83,7 +83,7 @@
         "baseUrl": {
           "type": "string",
           "minLength": 1,
-          "pattern": "^https?://",
+          "pattern": "^https?://[^@?#\\s]+$",
           "description": "Optional base URL override (defaults to endpoint config baseUrl)"
         },
         "path": {

@@ -42,6 +42,28 @@ describe("validateRestBinding", () => {
     ]);
   });
 
+  it("rejects baseUrls with credentials, query, or fragment", () => {
+    for (const baseUrl of [
+      "https://good.example@evil.example",
+      "https://user:pass@example.test",
+      "https://example.test?next=https://evil.example",
+      "https://example.test/#fragment",
+      "ftp://example.test",
+    ]) {
+      expect(messages({ ...PILOT_BINDING, baseUrl }, ["q"])).toEqual([
+        expect.stringContaining(
+          "must be an http:// or https:// URL without credentials, query, or fragment",
+        ),
+      ]);
+    }
+    expect(
+      messages(
+        { ...PILOT_BINDING, baseUrl: "https://example.test:8443/api" },
+        ["q"],
+      ),
+    ).toEqual([]);
+  });
+
   it("requires method GET and a leading-slash path", () => {
     expect(messages({ path: "/x" }, [])).toEqual([
       expect.stringContaining('must be "GET"'),

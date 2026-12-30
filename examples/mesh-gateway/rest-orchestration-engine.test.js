@@ -80,6 +80,14 @@ test("percent-encodes path placeholders", async () => {
   const engine = new RESTOrchestrationEngine(doc, fakeClient(jsonResponse({}), calls));
   await engine.execute("S", "query.find", { args: { q: "a/b?c&d" } });
   assert.equal(calls[0].url, "http://example.test/places/a%2Fb%3Fc%26d");
+  // No timeoutMs on the binding: the engine default applies.
+  assert.equal(calls[0].timeout, 10000);
+
+  // Whole-segment dot values must not survive as dot-segments.
+  await engine.execute("S", "query.find", { args: { q: ".." } });
+  assert.equal(calls[1].url, "http://example.test/places/%2E%2E");
+  await engine.execute("S", "query.find", { args: { q: "." } });
+  assert.equal(calls[2].url, "http://example.test/places/%2E");
 });
 
 test("supports {representations.*} placeholders", async () => {
@@ -119,6 +127,26 @@ test("missing placeholder values and malformed bindings fail without any network
     () => badEngine.execute("S", "query.x"),
     (error) => error instanceof RestBindingError && /method must be "GET"/.test(error.message),
   );
+  assert.equal(calls.length, 0);
+
+  for (const badBaseUrl of [
+    "https://good.example@evil.example",
+    "https://example.test?next=https://evil.example",
+    "https://example.test/#fragment",
+    "ftp://example.test",
+    "not-a-url",
+  ]) {
+    const docForBadBase = structuredClone(PILOT);
+    docForBadBase.bindings.NominatimGeocoding["query.geocode"].baseUrl = badBaseUrl;
+    const badBaseEngine = new RESTOrchestrationEngine(
+      docForBadBase,
+      fakeClient(jsonResponse([]), calls),
+    );
+    await assert.rejects(
+      () => badBaseEngine.execute("NominatimGeocoding", "query.geocode", { args: { q: "x" } }),
+      /baseUrl must be an http:\/\/ or https:\/\/ URL without credentials, query, or fragment/,
+    );
+  }
   assert.equal(calls.length, 0);
 });
 
@@ -198,6 +226,67 @@ test("end-to-end against a local HTTP mock: query encoding and response mapping"
       assert.deepEqual(result, [
         { latitude: "40.7", longitude: "-74", displayName: "New York" },
       ]);
+    },
+  );
+});
+
+test("maxResponseBytes is enforced by real axios while streaming, not only after download", async () => {
+  await withMockServer(
+    (req, res) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ blob: "x".repeat(4096) }));
+    },
+    async (baseUrl) => {
+      const doc = structuredClone(PILOT);
+      const binding = doc.bindings.NominatimGeocoding["query.geocode"];
+      binding.baseUrl = baseUrl;
+      binding.maxResponseBytes = 64;
+      const engine = new RESTOrchestrationEngine(doc, axios);
+      await assert.rejects(
+        () => engine.execute("NominatimGeocoding", "query.geocode", { args: { q: "x" } }),
+        (error) => error instanceof RestBindingError,
+      );
+    },
+  );
+});
+
+test("cross-origin redirects are blocked while same-origin redirects work", async () => {
+  await withMockServer(
+    (req, res) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end("[]");
+    },
+    async (otherOrigin) => {
+      await withMockServer(
+        (req, res) => {
+          if (req.url.startsWith("/search")) {
+            res.writeHead(302, { location: `${otherOrigin}/elsewhere` });
+            res.end();
+          } else if (req.url.startsWith("/local-redirect")) {
+            res.writeHead(302, { location: "/final" });
+            res.end();
+          } else {
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end("[]");
+          }
+        },
+        async (baseUrl) => {
+          const doc = structuredClone(PILOT);
+          const binding = doc.bindings.NominatimGeocoding["query.geocode"];
+          binding.baseUrl = baseUrl;
+          const engine = new RESTOrchestrationEngine(doc, axios);
+          await assert.rejects(
+            () => engine.execute("NominatimGeocoding", "query.geocode", { args: { q: "x" } }),
+            (error) => error instanceof RestBindingError,
+          );
+
+          binding.path = "/local-redirect";
+          const result = await engine.execute("NominatimGeocoding", "query.geocode", {
+            args: { q: "x" },
+          });
+          assert.deepEqual(result, []);
+        },
+      );
     },
   );
 });
