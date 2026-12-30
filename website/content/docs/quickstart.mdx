@@ -59,6 +59,84 @@ Open the **[Live Editor →](https://json-schema-x-graphql.github.io/json-schema
 
 </Steps>
 
+## Deploy from a release or from git
+
+Pick the channel that matches how you ship — a stable published release,
+or the repository itself (source build or a pinned git URL).
+
+<Tabs items={["Latest release", "From git"]}>
+  <Tabs.Tab>
+    **Latest release** — stable, published artifacts:
+
+    ```bash
+    # Node.js / TypeScript library (npm registry release)
+    npm install @json-schema-x-graphql/core@latest
+
+    # CLI without installing — npx resolves the published release
+    npx @json-schema-x-graphql/core@latest --help
+    ```
+
+    Prebuilt binaries (`jxql` Rust CLI, WASM bundle, Node CLI) are attached to
+    every
+    [GitHub release](https://github.com/json-schema-x-graphql/json-schema-x-graphql/releases/latest).
+    Verify downloads against the release's `SHA256SUMS.txt`:
+
+    ```bash
+    curl -fsSL -o jxql \
+      https://github.com/json-schema-x-graphql/json-schema-x-graphql/releases/latest/download/jxql-x86_64-unknown-linux-gnu
+    chmod +x jxql && sudo install jxql /usr/local/bin/
+    ```
+
+    Rust consumers can install the released crate:
+
+    ```bash
+    cargo install json-schema-x-graphql
+    ```
+  </Tabs.Tab>
+  <Tabs.Tab>
+    **From git** — track `main` or a tag straight from the repository URL:
+
+    ```bash
+    # Source deployment (contributors, edge builds, private forks)
+    git clone https://github.com/json-schema-x-graphql/json-schema-x-graphql.git
+    cd json-schema-x-graphql
+    mise install # exact toolchain from .mise.toml (node 24, rust, python 3.12)
+    pnpm install
+    pnpm build
+    ```
+
+    Pin a git URL as a dependency in your own project:
+
+    ```bash
+    # Rust: install a crate straight from a git URL (optionally --tag / --branch)
+    cargo install --git https://github.com/json-schema-x-graphql/json-schema-x-graphql json-schema-x-graphql
+    ```
+
+    For JS projects the npm release remains the recommended channel; use a
+    source build when you need unreleased changes, then consume the built
+    workspace package (`pnpm --filter @json-schema-x-graphql/core build`).
+  </Tabs.Tab>
+</Tabs>
+
+### Provision the toolchain with mise
+
+Both channels above that build from source share one prerequisite —
+[mise](https://mise.jdx.dev/), the repo's single source of truth for tool
+versions:
+
+```bash
+# One-time: install mise
+curl https://mise.run | sh # or: brew install mise
+
+# In a checkout: trust the repo config, then provision pinned tools
+mise trust
+mise install
+```
+
+`.mise.toml` pins node 24, python 3.12, rust, git-cliff, gitleaks, prek and
+dprint; CI installs the same pins via `jdx/mise-action`, so local and
+pipeline toolchains stay identical.
+
 ## Next steps
 
 - [Installation options](/docs/installation) — Node.js, Rust, WASM, CLI
