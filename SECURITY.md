@@ -31,8 +31,8 @@ or a regular issue referencing the advisory ID is preferred.
 ## Dependency and Supply-Chain Policy
 
 Production dependency advisories are checked in CI across the maintained
-lockfiles (`scripts/audit-pnpm-workspaces.mjs`), alongside Rust `cargo audit`,
-CodeQL, secret scanning, and dependency review. Lockfiles are installed with
+lockfiles (`scripts/audit-pnpm-workspaces.mjs`), alongside Rust `cargo audit` /
+`cargo deny`, and secret scanning (`gitleaks`). Lockfiles are installed with
 frozen resolutions and a minimum release age policy; any temporary allowlist
 for an advisory without an upstream fix must be justified in the script.
 

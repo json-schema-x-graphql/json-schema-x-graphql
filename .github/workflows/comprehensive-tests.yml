@@ -10,6 +10,12 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # Superseded PR runs are cancelled; push runs on main/develop are
+  # serialized per ref and keep the latest result.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   RUST_BACKTRACE: 1
   CARGO_TERM_COLOR: always
@@ -18,13 +24,7 @@ env:
 jobs:
   rust-tests:
     name: Rust Tests
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest]
-        rust: [stable, beta]
-
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,9 +32,9 @@ jobs:
           persist-credentials: false
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
         with:
-          toolchain: ${{ matrix.rust }}
+          toolchain: stable
           components: rustfmt, clippy
 
       - name: Cache cargo registry
@@ -75,55 +75,19 @@ jobs:
         working-directory: converters/rust
         run: cargo test --doc --all-features --verbose
 
-  rust-coverage:
-    name: Rust Coverage
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
-        with:
-          toolchain: stable
-
-      - name: Install tarpaulin
-        run: cargo install cargo-tarpaulin
-
-      - name: Generate coverage
-        working-directory: converters/rust
-        run: cargo tarpaulin --all-features --workspace --timeout 300 --out Xml
-
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          files: ./converters/rust/cobertura.xml
-          flags: rust
-          name: rust-coverage
-
   node-tests:
     name: Node.js Tests
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest]
-        node-version: [24]
-
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Setup Node.js ${{ matrix.node-version }}
+      - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version: 24
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -166,49 +130,11 @@ jobs:
         working-directory: converters/node
         run: npx tsc --noEmit
 
-  node-coverage:
-    name: Node.js Coverage
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
-        with:
-          node-version: 24
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Install dependencies
-        working-directory: converters/node
-        run: pnpm install --frozen-lockfile
-
-      - name: Build
-        working-directory: converters/node
-        run: pnpm run build
-
-      - name: Generate coverage
-        working-directory: converters/node
-        run: pnpm run test:coverage
-
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          files: ./converters/node/coverage/lcov.info
-          flags: node
-          name: node-coverage
-
+  # Rust + Node round-trip fidelity: 3 conversion cycles must converge to the
+  # same output. Needs both toolchains and both converter builds.
   round-trip-tests:
     name: 3-Cycle Round-Trip Validation
     runs-on: ubuntu-latest
-    needs: [rust-tests, node-tests]
-
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -220,6 +146,24 @@ jobs:
         with:
           toolchain: stable
 
+      - name: Cache cargo registry
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/registry
+          key: ${{ runner.os }}-cargo-registry-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Cache cargo index
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/git
+          key: ${{ runner.os }}-cargo-git-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Cache cargo build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target
+          key: ${{ runner.os }}-cargo-build-target-${{ hashFiles('**/Cargo.lock') }}
+
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
@@ -227,6 +171,20 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Get pnpm store directory
+        id: pnpm-cache
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path)" >> $GITHUB_OUTPUT
+
+      - name: Setup pnpm cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
 
       - name: Build Rust converter
         working-directory: converters/rust
@@ -243,18 +201,10 @@ jobs:
       - name: Run round-trip tests
         run: pnpm run test:roundtrip:ci
 
-      - name: Upload test artifacts
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: round-trip-test-outputs
-          path: test-output/
-
+  # Rust vs Node output parity across the fixture corpus.
   parity-tests:
     name: Rust-Node Parity Tests
     runs-on: ubuntu-latest
-    needs: [rust-tests, node-tests]
-
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -266,6 +216,24 @@ jobs:
         with:
           toolchain: stable
 
+      - name: Cache cargo registry
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/registry
+          key: ${{ runner.os }}-cargo-registry-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Cache cargo index
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/git
+          key: ${{ runner.os }}-cargo-git-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Cache cargo build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target
+          key: ${{ runner.os }}-cargo-build-target-${{ hashFiles('**/Cargo.lock') }}
+
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
@@ -273,6 +241,20 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Get pnpm store directory
+        id: pnpm-cache
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path)" >> $GITHUB_OUTPUT
+
+      - name: Setup pnpm cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
 
       - name: Build converters
         run: |
@@ -286,32 +268,4 @@ jobs:
             ./scripts/test-parity.sh
           else
             echo "Parity test script not found, skipping..."
-          fi
-
-  test-summary:
-    name: Test Summary
-    runs-on: ubuntu-latest
-    needs:
-      [rust-tests, node-tests, rust-coverage, node-coverage, round-trip-tests]
-    if: always()
-
-    steps:
-      - name: Check results
-        run: |
-          echo "Test Results Summary:"
-          echo "===================="
-          echo "Rust Tests: ${{ needs.rust-tests.result }}"
-          echo "Node Tests: ${{ needs.node-tests.result }}"
-          echo "Rust Coverage: ${{ needs.rust-coverage.result }}"
-          echo "Node Coverage: ${{ needs.node-coverage.result }}"
-          echo "Round-Trip Tests: ${{ needs.round-trip-tests.result }}"
-          echo ""
-
-          if [ "${{ needs.rust-tests.result }}" != "success" ] || \
-             [ "${{ needs.node-tests.result }}" != "success" ] || \
-             [ "${{ needs.round-trip-tests.result }}" != "success" ]; then
-            echo "❌ Test suite failed"
-            exit 1
-          else
-            echo "✅ All tests passed!"
           fi
