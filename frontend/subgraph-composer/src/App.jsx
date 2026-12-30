@@ -20,6 +20,10 @@ import { useSettings } from "./hooks/useSettings.js";
 import { useTheme } from "./hooks/useTheme.js";
 import { getTemplate } from "./lib/templates.js";
 import {
+  normalizeSchemaContent,
+  describeJsonParseError,
+} from "./lib/schemaContent.js";
+import {
   Button,
   IconButton,
   Badge,
@@ -250,11 +254,17 @@ export default function App() {
       const results = await Promise.all(
         enabledSchemas.map((schema) => {
           try {
-            const parsed = JSON.parse(schema.content);
+            // BOM/whitespace tolerance: a leading U+FEFF or stray whitespace
+            // would otherwise fail JSON.parse at line 1 column 1.
+            const parsed = JSON.parse(normalizeSchemaContent(schema.content));
             return generateSubgraph(parsed, schema.id, converterOptions);
           } catch (error) {
             console.error(`Failed to parse schema ${schema.id}:`, error);
-            return { success: false, error: error.message, sdl: null };
+            return {
+              success: false,
+              error: describeJsonParseError(error, schema.content),
+              sdl: null,
+            };
           }
         }),
       );
