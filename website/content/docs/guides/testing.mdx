@@ -409,12 +409,11 @@ Minimum required coverage (enforced in CI):
 
 - Runs on: Push, PRs, daily schedule (2 AM UTC)
 - Scans: Dependencies, licenses, vulnerabilities
-- Tools: cargo-audit, cargo-deny, npm audit, CodeQL
+- Tools: cargo-audit, cargo-deny, npm audit, gitleaks
 
-**3. Coverage Report** (included in comprehensive-tests.yml)
+**3. Coverage** (local only)
 
-- Uploads to Codecov
-- Separate reports for Rust and Node.js
+- Run `cargo tarpaulin` / `pnpm run test:coverage` to measure coverage locally
 
 ### Running CI Checks Locally
 
