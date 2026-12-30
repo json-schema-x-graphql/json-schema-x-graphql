@@ -174,7 +174,7 @@
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-prettier": "^5.5.7",
     "eslint-plugin-unused-imports": "^4.4.1",
-    "glob": "^15.0.10",
+    "glob": "^15.0.5",
     "jest": "^30.5.2",
     "linkinator": "^8.1.0",
     "null-loader": "^4.0.1",
