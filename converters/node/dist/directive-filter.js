@@ -35,6 +35,9 @@ export function classifyDirective(name) {
         "listSize",
         "link",
         "composeDirective",
+        "context",
+        "fromContext",
+        "cacheTag",
     ]);
     if (federationDirectives.has(cleanName)) {
         return "federation";
@@ -291,7 +294,7 @@ export function filterLineDirectives(line, mode) {
 export function filterSdlDirectives(sdl, mode) {
     return filterDirectives(sdl, mode);
 }
-export const FEDERATION_VERSION = "2.9";
+export const FEDERATION_VERSION = "2.15";
 export const FEDERATION_IMPORTS = [
     "@key",
     "@shareable",
@@ -313,10 +316,11 @@ export function federationLinkDirective() {
     const imports = FEDERATION_IMPORTS.map((i) => `"${i}"`).join(", ");
     return `extend schema @link(url: "https://specs.apollo.dev/federation/v${FEDERATION_VERSION}", import: [${imports}])`;
 }
-/** Complete Federation v2.9 directive SDL definitions. */
+/** Complete Federation v2.15 directive SDL definitions. */
 export const FEDERATION_DIRECTIVES_SDL = `
 scalar FieldSet
 scalar link__Import
+scalar ContextFieldValue
 
 enum link__Purpose {
   """
@@ -333,19 +337,22 @@ enum link__Purpose {
 directive @key(fields: FieldSet!, resolvable: Boolean = true) repeatable on OBJECT | INTERFACE
 directive @requires(fields: FieldSet!) on FIELD_DEFINITION
 directive @provides(fields: FieldSet!) on FIELD_DEFINITION
-directive @external(reason: String) on FIELD_DEFINITION | OBJECT
-directive @shareable on FIELD_DEFINITION | OBJECT
+directive @external on FIELD_DEFINITION | OBJECT
+directive @shareable repeatable on FIELD_DEFINITION | OBJECT
 directive @link(url: String!, as: String, for: link__Purpose, import: [link__Import]) repeatable on SCHEMA
 directive @tag(name: String!) repeatable on FIELD_DEFINITION | OBJECT | INTERFACE | UNION | ARGUMENT_DEFINITION | SCALAR | ENUM | ENUM_VALUE | INPUT_OBJECT | INPUT_FIELD_DEFINITION
 directive @override(from: String!, label: String) on FIELD_DEFINITION
 directive @inaccessible on FIELD_DEFINITION | OBJECT | INTERFACE | UNION | ARGUMENT_DEFINITION | SCALAR | ENUM | ENUM_VALUE | INPUT_OBJECT | INPUT_FIELD_DEFINITION
 directive @interfaceObject on OBJECT
-directive @composeDirective(name: String) repeatable on SCHEMA
+directive @composeDirective(name: String!) repeatable on SCHEMA
 directive @authenticated on FIELD_DEFINITION | OBJECT | INTERFACE | SCALAR | ENUM
 directive @requiresScopes(scopes: [[String!]!]!) on FIELD_DEFINITION | OBJECT | INTERFACE | SCALAR | ENUM
 directive @policy(policies: [[String!]!]!) on FIELD_DEFINITION | OBJECT | INTERFACE | SCALAR | ENUM
 directive @cost(weight: Int!) on ARGUMENT_DEFINITION | ENUM | FIELD_DEFINITION | INPUT_FIELD_DEFINITION | OBJECT | SCALAR
 directive @listSize(assumedSize: Int, slicingArguments: [String!], sizedFields: [String!], requireOneSlicingArgument: Boolean = true) on FIELD_DEFINITION
+directive @context(name: String!) repeatable on INTERFACE | OBJECT | UNION
+directive @fromContext(field: ContextFieldValue) on ARGUMENT_DEFINITION
+directive @cacheTag(format: String!) repeatable on OBJECT | FIELD_DEFINITION
 
 # Custom validation and performance directives
 directive @constraint(pattern: String, min: Int, max: Int, minLength: Int, maxLength: Int) on FIELD_DEFINITION | ARGUMENT_DEFINITION

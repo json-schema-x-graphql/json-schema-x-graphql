@@ -167,6 +167,21 @@ describe("extractExtensions", () => {
     expect(extensions.typeName).toBe("User");
     expect(Object.keys(extensions)).toHaveLength(1);
   });
+
+  it("should accept both the singular and plural federation tag keys", () => {
+    expect(
+      extractExtensions({ "x-graphql-federation-tag": "public" })
+        .federationTags,
+    ).toEqual(["public"]);
+    expect(
+      extractExtensions({ "x-graphql-federation-tags": ["public", "billing"] })
+        .federationTags,
+    ).toEqual(["public", "billing"]);
+    expect(
+      extractExtensions({ "x-graphql-federation-tags": [{ name: "public" }] })
+        .federationTags,
+    ).toEqual(["public"]);
+  });
 });
 
 describe("shouldSkip", () => {
@@ -444,6 +459,17 @@ describe("generateTypeFederationDirectives", () => {
     const extensions: XGraphQLExtensions = {};
     const directives = generateTypeFederationDirectives(extensions);
     expect(directives).toEqual([]);
+  });
+
+  it("should generate repeatable @tag directives from plural tags", () => {
+    const extensions: XGraphQLExtensions = {
+      federationTags: ["public", "billing"],
+    };
+    const directives = generateTypeFederationDirectives(extensions);
+    expect(directives).toEqual([
+      '@tag(name: "public")',
+      '@tag(name: "billing")',
+    ]);
   });
 });
 

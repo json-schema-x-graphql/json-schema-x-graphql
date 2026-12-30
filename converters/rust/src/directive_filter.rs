@@ -36,7 +36,8 @@ pub fn classify_directive(name: &str) -> DirectiveTier {
         // Federation v2.x directives
         "key" | "shareable" | "external" | "requires" | "provides" | "override"
         | "inaccessible" | "tag" | "interfaceObject" | "authenticated" | "requiresScopes"
-        | "policy" | "cost" | "listSize" | "link" | "composeDirective" => DirectiveTier::Federation,
+        | "policy" | "cost" | "listSize" | "link" | "composeDirective" | "context"
+        | "fromContext" | "cacheTag" => DirectiveTier::Federation,
 
         // Production custom directives
         "constraint" | "cache" | "authorize" | "mask" | "rateLimit" => DirectiveTier::Custom,

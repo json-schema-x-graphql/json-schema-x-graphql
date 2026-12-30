@@ -34,6 +34,8 @@ export interface XGraphQLExtensions {
     federationOverrideFrom?: string;
     federationInaccessible?: boolean;
     federationTag?: string;
+    /** All `@tag` names, from either `x-graphql-federation-tag` or `x-graphql-federation-tags`. */
+    federationTags?: string[];
     federationRequiresScopes?: string[][];
     federationPolicy?: string[][];
     federationExtends?: boolean;
@@ -121,6 +123,11 @@ export declare function buildFederationDirective(directiveName: string, args?: R
  * Generate federation directives for a type
  */
 export declare function generateTypeFederationDirectives(extensions: XGraphQLExtensions): string[];
+/**
+ * Parse an `x-graphql-federation-tag(s)` value into a list of tag names.
+ * Accepts `"x"`, `["x", "y"]`, `{ name: "x" }` and `[{ name: "x" }]`.
+ */
+export declare function parseFederationTags(value: unknown): string[];
 /**
  * Generate federation directives for a field
  */
