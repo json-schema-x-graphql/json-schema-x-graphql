@@ -1,0 +1,29 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "RestBindingSearchResult",
+  "type": "object",
+  "x-graphql-type-name": "SearchResult",
+  "properties": {
+    "id": { "type": "string" },
+    "label": { "type": "string" }
+  },
+  "x-graphql-operations": {
+    "queries": {
+      "search": {
+        "description": "Searches a REST-backed index.",
+        "type": "[SearchResult!]!",
+        "args": {
+          "q": { "type": "String!" }
+        },
+        "x-rest-binding": {
+          "method": "GET",
+          "path": "/search",
+          "params": { "q": "{args.q}", "format": "json", "limit": "5" },
+          "responseMapping": { "label": "display_name", "id": "id" },
+          "timeoutMs": 5000,
+          "maxResponseBytes": 1048576
+        }
+      }
+    }
+  }
+}

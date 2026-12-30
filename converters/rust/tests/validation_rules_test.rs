@@ -176,6 +176,7 @@ fn sample_operations() -> json_schema_x_graphql::hints::operations::OperationsCo
             description: None,
             arguments: vec![],
             deprecated: None,
+            rest_binding: None,
         }],
         mutations: vec![],
         subscriptions: vec![],
@@ -289,6 +290,7 @@ fn operation_sdl_is_unchanged_for_the_normal_case() {
         description: None,
         arguments: vec![],
         deprecated: None,
+        rest_binding: None,
     }];
     assert_eq!(
         generate_operation_type("Query", &fields, "").unwrap(),
@@ -418,6 +420,7 @@ fn block_description_with_a_trailing_backslash_uses_the_multiline_form() {
         description: Some("path C:\\temp\\".to_string()),
         arguments: vec![],
         deprecated: None,
+        rest_binding: None,
     };
     let sdl = generate_operation_type("Query", std::slice::from_ref(&field), "").expect("renders");
     assert!(
@@ -436,6 +439,7 @@ fn block_description_does_not_double_backslashes() {
         description: Some("path C:\\temp".to_string()),
         arguments: vec![],
         deprecated: None,
+        rest_binding: None,
     };
     let sdl = generate_operation_type("Query", std::slice::from_ref(&field), "").expect("renders");
     assert!(

@@ -7,6 +7,7 @@
  *
  * Mirrors the Rust implementation in `converters/rust/src/hints/operations.rs`.
  */
+import type { RestBinding } from "../interfaces.js";
 export interface OperationArgument {
     name: string;
     graphqlType: string;
@@ -19,6 +20,7 @@ export interface OperationField {
     description?: string;
     arguments: OperationArgument[];
     deprecated?: string;
+    restBinding?: RestBinding;
 }
 export interface OperationsConfig {
     queries: OperationField[];

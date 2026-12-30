@@ -21,7 +21,7 @@ Outputs:
   - `sdlPath` and `sdlSha256` (exact SHA-256 of the `.graphql` bytes)
   - `sources.endpointsConfig` (`sha256:<hex>` of `endpoints-config.yaml`)
   - `sources.schemas` (`path` + `sha256` for each referenced schema file)
-  - `bindingsPath` (reserved as `null` in v1 for future declarative REST binding metadata)
+  - `bindingsPath` + `bindingsSha256` (non-null only for endpoints whose schemas declare `x-rest-binding`; points at the shared `compiled/rest-bindings.json` sidecar — see `docs/reference/x-graphql/X-REST-BINDING.md`)
 
 ## Running the Gateway
 
