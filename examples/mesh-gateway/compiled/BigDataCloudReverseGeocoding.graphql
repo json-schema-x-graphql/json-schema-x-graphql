@@ -1,0 +1,31 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.9",
+        import: ["@key", "@shareable", "@external"])
+
+type Administrativedivision {
+  name: String
+  description: String
+  isoName: String
+  order: Int
+  adminLevel: Int
+  isoCode: String
+  wikidataId: String
+  geonameId: Int
+}
+
+type Localityinfo {
+  administrative: [Administrativedivision]
+}
+
+type GeocodedLocation @shareable @key(fields: "latitude longitude") {
+  latitude: String!
+  longitude: String!
+  countryName: String
+  countryCode: String
+  principalSubdivision: String
+  city: String
+  locality: String
+  postcode: String
+  continent: String
+  localityInfo: Localityinfo
+}

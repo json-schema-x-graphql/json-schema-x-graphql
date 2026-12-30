@@ -69,6 +69,13 @@ jobs:
         run: |
           node scripts/validate-composition-drift.js
 
+      - name: Mesh Gateway Precompiled SDL & Drift Check
+        run: |
+          pnpm --filter @json-schema-x-graphql/core build
+          pnpm --filter mesh-gateway-example test
+          pnpm run compile-schemas
+          git diff --exit-code -- examples/mesh-gateway/compiled
+
   build-dashboard:
     name: Build Dashboard
     runs-on: ubuntu-latest
