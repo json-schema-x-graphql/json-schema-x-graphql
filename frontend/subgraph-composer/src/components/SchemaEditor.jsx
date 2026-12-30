@@ -49,13 +49,12 @@ export default function SchemaEditor({
     }
   };
 
-  const handleGenerate = async () => {
-    try {
-      JSON.parse(normalizeSchemaContent(schema.content));
-      await onGenerate();
-    } catch {
-      setError(`Cannot generate: Invalid JSON`);
-    }
+  // Always delegate to the app-level generate flow: it converts each enabled
+  // schema independently, so one invalid schema — even the active one — must
+  // not block composing the rest. Failures surface in the generation banner
+  // with the schema name and a content snippet (see lib/schemaContent.js).
+  const handleGenerate = () => {
+    onGenerate();
   };
 
   return (
