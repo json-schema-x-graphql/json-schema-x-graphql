@@ -26,19 +26,19 @@ If you just want to use the converter:
 
 ```bash
 # Install via npm
-npm install json-schema-x-graphql
+npm install @json-schema-x-graphql/core
 
 # Or via yarn
-yarn add json-schema-x-graphql
+yarn add @json-schema-x-graphql/core
 ```
 
 **Basic usage**:
 
 ```typescript
-import { convertSdlToJson, convertJsonToSdl } from "json-schema-x-graphql";
+import { graphqlToJsonSchema, jsonSchemaToGraphQL } from "@json-schema-x-graphql/core";
 
 // Convert GraphQL SDL to JSON Schema
-const jsonSchema = await convertSdlToJson(`
+const jsonSchema = graphqlToJsonSchema(`
   type User @key(fields: "id") {
     id: ID!
     name: String!
@@ -46,7 +46,7 @@ const jsonSchema = await convertSdlToJson(`
 `);
 
 // Convert JSON Schema back to SDL
-const sdl = await convertJsonToSdl(jsonSchema);
+const sdl = jsonSchemaToGraphQL(jsonSchema);
 console.log(sdl);
 ```
 
@@ -60,12 +60,10 @@ git clone https://github.com/json-schema-x-graphql/json-schema-x-graphql.git
 cd json-schema-x-graphql
 
 # Install dependencies
-cargo build
-npm install
+pnpm install
 
 # Run tests
-cargo test
-npm test
+pnpm test
 ```
 
 ---
@@ -144,7 +142,7 @@ No information is lost. All directives, arguments, and metadata are preserved.
 Make sure you have these installed:
 
 - **Rust** 1.70+ ([install](https://rustup.rs/))
-- **Node.js** 16+ ([install](https://nodejs.org/))
+- **Node.js** 24+ ([install](https://nodejs.org/))
 - **wasm-pack** ([install](https://rustwasm.github.io/wasm-pack/installer/))
 - **Git** ([install](https://git-scm.com/))
 
@@ -159,7 +157,7 @@ cd json-schema-x-graphql
 cargo build
 
 # Install Node.js dependencies
-npm install
+pnpm install
 ```
 
 ### Step 2: Verify Installation
@@ -168,12 +166,12 @@ npm install
 # Run Rust tests
 cargo test
 
-# Run JavaScript tests (when available)
-npm test
+# Run JavaScript tests
+pnpm test
 
 # Check formatting
 cargo fmt --check
-npm run lint
+pnpm run lint
 ```
 
 ### Step 3: Build WASM Module
@@ -182,18 +180,17 @@ npm run lint
 # Build the WASM module
 npm run build:wasm
 
-# This creates pkg/ directory with:
-# - graphql_json_schema_wasm_bg.wasm
-# - graphql_json_schema_wasm.js
-# - graphql_json_schema_wasm.d.ts
+# This generates the module under
+# frontend/subgraph-composer/src/salvaged/wasm/ with:
+# - json_schema_x_graphql_bg.wasm
+# - json_schema_x_graphql.js
+# - json_schema_x_graphql.d.ts
 ```
 
-### Step 4: Run the Frontend (when available)
+### Step 4: Run the Frontend
 
 ```bash
-cd frontend
-npm install
-npm run dev
+pnpm --filter subgraph-composer dev
 ```
 
 Open http://localhost:5173 to see the live editor.
@@ -222,7 +219,7 @@ The intake_processest way to contribute!
 
 Help us improve coverage!
 
-1. Look at `src/lib.rs` (or `tests/` directory when created)
+1. Look at `converters/rust/src/lib.rs` (or the `converters/rust/tests/` directory)
 2. Find a function without tests
 3. Write a test case
 4. Submit a PR
@@ -232,25 +229,16 @@ Help us improve coverage!
 ```rust
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use json_schema_x_graphql::Converter;
 
     #[test]
-    fn test_enum_with_deprecated_values() {
-        let sdl = r#"
-            enum Status {
-                ACTIVE
-                DISABLED @deprecated(reason: "Use ARCHIVED")
-                ARCHIVED
-            }
-        "#;
+    fn test_enum_roundtrip() {
+        let converter = Converter::new();
+        let sdl = "enum Status { ACTIVE DISABLED }";
 
-        let json_schema = sdl_to_json(sdl).unwrap();
-
-        let status_def = &json_schema.definitions["Status"];
-        assert_eq!(status_def.x_graphql_type_kind, GraphQLKind::Enum);
-
-        let configs = status_def.x_graphql_enum_value_configs.unwrap();
-        assert!(configs["DISABLED"].deprecated.unwrap());
+        let json_schema = converter.graphql_to_json_schema(sdl).unwrap();
+        assert!(json_schema.contains("Status"));
+        assert!(json_schema.contains("ACTIVE"));
     }
 }
 ```
@@ -300,25 +288,24 @@ ajv validate \
 // In your test file
 #[test]
 fn test_round_trip() {
-    let original_sdl = r#"
-        type Product @key(fields: "id") {
-            id: ID!
-            name: String!
-            price: Float
-        }
-    "#;
+    use json_schema_x_graphql::Converter;
+
+    let converter = Converter::new();
+    let original_sdl = r#"type Product @key(fields: "id") {
+        id: ID!
+        name: String!
+        price: Float
+    }"#;
 
     // SDL → JSON
-    let json_schema = sdl_to_json(original_sdl).unwrap();
+    let json_schema = converter.graphql_to_json_schema(original_sdl).unwrap();
 
     // JSON → SDL
-    let regenerated_sdl = json_to_sdl(&json_schema).unwrap();
+    let regenerated_sdl = converter
+        .json_schema_to_graphql(&json_schema)
+        .unwrap();
 
-    // Parse both and compare ASTs
-    let original_ast = parse_sdl(original_sdl);
-    let regenerated_ast = parse_sdl(&regenerated_sdl);
-
-    assert_eq!(original_ast, regenerated_ast);
+    assert!(regenerated_sdl.contains("Product"));
 }
 ```
 
@@ -447,8 +434,8 @@ cargo clippy
 
 - `schema/x-graphql-extensions.schema.json` - Meta-schema definition
 - `examples/user-service.schema.json` - Comprehensive example
-- `src/lib.rs` - Core converter logic
-- `Cargo.toml` - Rust project config
+- `converters/rust/src/lib.rs` - Rust converter core logic
+- `converters/rust/Cargo.toml` - Rust crate config
 - `package.json` - npm package config
 
 ### Key Commands
@@ -460,10 +447,10 @@ cargo test              # Run Rust tests
 cargo fmt               # Format Rust code
 cargo clippy            # Lint Rust code
 
-npm install             # Install Node dependencies
-npm test                # Run JavaScript tests
-npm run build           # Build everything
-npm run build:wasm      # Build WASM module
+pnpm install           # Install Node dependencies
+pnpm test              # Run JavaScript tests
+pnpm run build         # Build everything
+pnpm run build:wasm    # Build WASM module
 
 # Git workflow
 git checkout -b feature/name   # Create feature branch

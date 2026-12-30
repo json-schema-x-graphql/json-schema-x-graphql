@@ -4,14 +4,15 @@ title: API Reference
 
 # API Reference
 
-## `convertJsonSchemaToGraphQL(schema, options?)`
+## `jsonSchemaToGraphQL(schema, options?)`
 
-Converts a JSON Schema object (or JSON string) to GraphQL SDL.
+Converts a JSON Schema object (or JSON string) to GraphQL SDL. Returns the
+SDL as a string.
 
 ```ts
-import { convertJsonSchemaToGraphQL } from "@json-schema-x-graphql/core";
+import { jsonSchemaToGraphQL } from "@json-schema-x-graphql/core";
 
-const sdl = convertJsonSchemaToGraphQL(schema, options);
+const sdl = jsonSchemaToGraphQL(schema, options);
 ```
 
 ### Parameters
@@ -19,48 +20,105 @@ const sdl = convertJsonSchemaToGraphQL(schema, options);
 | Parameter | Type               | Description                             |
 | --------- | ------------------ | --------------------------------------- |
 | `schema`  | `object \| string` | JSON Schema (parsed or JSON string)     |
-| `options` | `ConvertOptions`   | Optional conversion options (see below) |
+| `options` | `ConverterOptions` | Optional conversion options (see below) |
 
-### `ConvertOptions`
+### `ConverterOptions`
 
-| Option          | Type                         | Default | Description                                                   |
-| --------------- | ---------------------------- | ------- | ------------------------------------------------------------- |
-| `federation`    | `FederationOptions \| false` | `false` | Federation v2 generation options                              |
-| `useInputTypes` | `boolean`                    | `false` | Emit `input` types for mutation arguments                     |
-| `scalarMap`     | `Record<string, string>`     | `{}`    | Override default JSON Schema format → GraphQL scalar mappings |
-| `addTypename`   | `boolean`                    | `false` | Add `__typename: String!` to every type                       |
-| `enumStrategy`  | `'all' \| 'common'`          | `'all'` | How to handle `enum` values                                   |
+| Option                       | Type                                        | Default  | Description                                                        |
+| ---------------------------- | ------------------------------------------- | -------- | ------------------------------------------------------------------ |
+| `federationVersion`          | `"AUTO" \| "NONE" \| "V1" \| "V2"`          | `"V2"`   | Apollo Federation version to target                               |
+| `includeFederationDirectives`| `boolean`                                   | `true`   | Emit federation directives (`@key`, `@shareable`, …)              |
+| `namingConvention`           | `"PRESERVE" \| "GRAPHQL_IDIOMATIC"`         | `"GRAPHQL_IDIOMATIC"` | PascalCase/camelCase vs. source casing            |
+| `idStrategy`                 | `"NONE" \| "COMMON_PATTERNS" \| "ALL_STRINGS"` | `"NONE"` | Strategy for inferring `ID` scalars                             |
+| `inferIds`                   | `boolean`                                   | `false`  | Legacy shorthand for `idStrategy: "COMMON_PATTERNS"`               |
+| `outputFormat`               | `"SDL" \| "SDL_WITH_FEDERATION_METADATA" \| "AST_JSON"` | `"SDL"` | Output format                                    |
+| `includeDescriptions`        | `boolean`                                   | `true`   | Include descriptions as GraphQL docstrings                         |
+| `preserveFieldOrder`         | `boolean`                                   | `true`   | Keep source field order                                            |
+| `validate`                   | `boolean`                                   | `true`   | Validate the input JSON Schema before conversion                   |
+| `failOnWarning`              | `boolean`                                   | `false`  | Treat warnings as errors                                           |
+| `excludeTypes`               | `string[]`                                  | `["Query", "Mutation", "Subscription", "PageInfo"]` | Type names to omit |
+| `excludePatterns`            | `string[]`                                  | `[]`     | Regex patterns matched against type and field names                |
+| `directiveFilterMode`        | `"ALL" \| "VIEWER_FRIENDLY" \| "EXCLUDE_DRAFT"` | `"ALL"` | Filter directives in the output SDL                          |
 
 ---
 
-## `convertGraphQLToJsonSchema(sdl, options?)`
+## `graphqlToJsonSchema(sdl, options?)`
 
-Converts a GraphQL SDL string back to a JSON Schema object.
+Converts a GraphQL SDL string back to a JSON Schema (serialized as a JSON
+string).
 
 ```ts
-import { convertGraphQLToJsonSchema } from "@json-schema-x-graphql/core";
+import { graphqlToJsonSchema } from "@json-schema-x-graphql/core";
 
-const schema = convertGraphQLToJsonSchema(sdl, options);
+const schema = graphqlToJsonSchema(sdl, options);
 ```
 
 ### Parameters
 
-| Parameter | Type                    | Description        |
-| --------- | ----------------------- | ------------------ |
-| `sdl`     | `string`                | GraphQL SDL string |
-| `options` | `ReverseConvertOptions` | Optional options   |
+| Parameter | Type               | Description                 |
+| --------- | ------------------ | --------------------------- |
+| `sdl`     | `string`           | GraphQL SDL string          |
+| `options` | `ConverterOptions` | Optional conversion options |
 
 ---
 
-## `validateJsonSchema(schema)`
+## `Converter` class
 
-Validates a JSON Schema against the Draft-07 meta-schema. Returns `{ valid, errors }`.
+The async `Converter` class wraps the synchronous functions and returns
+diagnostics alongside the output:
+
+```ts
+import { Converter } from "@json-schema-x-graphql/core";
+
+const converter = new Converter();
+const result = await converter.convert({
+  jsonSchema: JSON.stringify(schema),
+  options: { federationVersion: "V2" },
+});
+
+console.log(result.output); // SDL string (or null on failure)
+console.log(result.diagnostics); // Diagnostic[]
+```
+
+`convert()` accepts a `ConvertInput` (`{ jsonSchema, options?, sourceName? }`)
+and resolves to a `ConversionResult` (`{ output, success, errorCount,
+warningCount, diagnostics }`).
 
 ---
 
-## `validateGraphQL(sdl)`
+## Validation and linting
 
-Validates GraphQL SDL against the GraphQL spec. Returns `{ valid, errors }`.
+```ts
+import { lintSchema, lintAll } from "@json-schema-x-graphql/core";
+
+const issues = lintAll(schema); // ValidationIssue[]
+// { path, message, severity: "error" | "warning", validator }
+```
+
+`lintSchema` lints the schema tree; `lintAll` additionally checks definition
+completeness. The `validate-x-graphql` binary (shipped with the package)
+validates `x-graphql-*` extension usage from the command line.
+
+---
+
+## Code generation
+
+```ts
+import { generateTypeScript } from "@json-schema-x-graphql/core";
+
+const tsCode = await generateTypeScript(sdl); // Promise<string>
+```
+
+---
+
+## Standard Schema interop
+
+```ts
+import { convertStandardSchemaToGraphQL } from "@json-schema-x-graphql/core";
+
+// Accepts a Standard Schema / Zod schema and converts it to GraphQL SDL
+const sdl = convertStandardSchemaToGraphQL(zodSchema);
+```
 
 ---
 
@@ -70,10 +128,17 @@ All types are exported from the package root:
 
 ```ts
 import type {
-  ConvertOptions,
-  ReverseConvertOptions,
-  FederationOptions,
+  ConverterOptions,
+  FederationVersion,
+  NamingConvention,
+  IdInferenceStrategy,
+  OutputFormat,
+  DirectiveFilterMode,
+  ConvertInput,
   ConversionResult,
-  ValidationResult,
+  Diagnostic,
 } from "@json-schema-x-graphql/core";
 ```
+
+Conversion failures throw `ConversionError`, which is also exported from the
+package root.

@@ -8,7 +8,7 @@ This recipe demonstrates how to add arguments to a field.
 
 ## Concept
 
-Use `x-graphql-args` on a property definition to define arguments. Arguments themselves are defined using JSON Schema.
+Use `x-graphql-arguments` on a property definition to define arguments. Arguments themselves are defined using JSON Schema.
 
 ## JSON Schema
 
@@ -23,7 +23,7 @@ Use `x-graphql-args` on a property definition to define arguments. Arguments the
         "avatarUrl": {
           "type": "string",
           "description": "The user's avatar image URL",
-          "x-graphql-args": {
+          "x-graphql-arguments": {
             "size": {
               "type": "integer",
               "description": "Size in pixels",

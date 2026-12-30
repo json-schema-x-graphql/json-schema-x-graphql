@@ -12,18 +12,33 @@ import { Tabs } from "nextra/components";
 npm install @json-schema-x-graphql/core
 ```
 
-The package ships a single runtime dependency (`graphql`).
+The package ships a small runtime dependency set (`graphql`, `zod`,
+`zod-to-json-schema`, plus codegen and OpenTelemetry helpers).
 
 ## CLI
 
+The CLI ships as a separate package, `@json-schema-x-graphql/cli`, which
+provides the `json-schema-x-graphql` binary (plus `jxql-validate` and
+`jxql-migrate` helpers). There are no subcommands — pass options directly:
+
 ```bash
-npx @json-schema-x-graphql/core --help
+# Install globally
+npm install -g @json-schema-x-graphql/cli
 
 # Convert a file
-npx @json-schema-x-graphql/core convert schema.json -o schema.graphql
+json-schema-x-graphql --input schema.json --output schema.graphql
 
-# Pipe stdin
-cat schema.json | npx @json-schema-x-graphql/core convert -
+# Or run without installing
+npx -p @json-schema-x-graphql/cli json-schema-x-graphql --input schema.json
+```
+
+The Rust CLI (`jxql`) has the same flag-based interface and additionally
+accepts remote schema URLs:
+
+```bash
+cargo install json-schema-x-graphql --features cli
+jxql --input schema.json --output schema.graphql
+jxql --input https://example.com/schema.json
 ```
 
 ## Rust
@@ -53,18 +68,16 @@ wasm-pack build converters/rust --target web
 Then in your app:
 
 ```ts
-import init, {
-  convert_json_schema_to_graphql,
-} from "./pkg/json_schema_graphql_converter.js";
+import init, { jsonSchemaToGraphQL } from "./pkg/json_schema_x_graphql.js";
 
 await init();
-const sdl = convert_json_schema_to_graphql(JSON.stringify(mySchema), null);
+const sdl = jsonSchemaToGraphQL(JSON.stringify(mySchema));
 ```
 
 ## Peer requirements
 
 | Environment | Minimum version                                 |
 | ----------- | ----------------------------------------------- |
-| Node.js     | 18                                              |
+| Node.js     | 24                                              |
 | Rust        | 1.70                                            |
 | Browsers    | Evergreen (Chrome 90+, Firefox 90+, Safari 15+) |

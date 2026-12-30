@@ -19,24 +19,24 @@ Get started with JSON Schema x GraphQL conversions in under 5 minutes.
 ### Node.js
 
 ```bash
-npm install json-schema-x-graphql
+npm install @json-schema-x-graphql/core
 ```
 
 ### Rust
 
 ```toml
 [dependencies]
-json-schema-x-graphql = "2.11.0"
+json-schema-x-graphql = "2"
 ```
 
 ### CLI Tools
 
 ```bash
-# Install Rust CLI globally
+# Install Rust CLI globally (provides the `jxql` binary)
 cargo install json-schema-x-graphql --features cli
 
-# Or use Node.js CLI via npx
-npx json-schema-x-graphql --help
+# Or use Node.js CLI via npx (provides the `json-schema-x-graphql` binary)
+npx -p @json-schema-x-graphql/cli json-schema-x-graphql --help
 ```
 
 ## Basic Usage
@@ -80,9 +80,7 @@ type User {
 ### 2. Using the Converter (Node.js)
 
 ```javascript
-import { Converter, ConversionDirection } from "json-schema-x-graphql";
-
-const converter = new Converter();
+import { jsonSchemaToGraphQL } from "@json-schema-x-graphql/core";
 
 // JSON Schema to GraphQL
 const jsonSchema = `{
@@ -94,10 +92,7 @@ const jsonSchema = `{
   }
 }`;
 
-const graphql = converter.convert(
-  jsonSchema,
-  ConversionDirection.JsonSchemaToGraphQL,
-);
+const graphql = jsonSchemaToGraphQL(jsonSchema);
 
 console.log(graphql);
 // Output:
@@ -302,29 +297,26 @@ type User @key(fields: "id") {
 
 ```bash
 # Validate JSON Schema files
-jxql validate json-schema path/to/schema.json
+jxql-validate json-schema path/to/schema.json
 
 # Validate GraphQL SDL files
-jxql validate graphql path/to/schema.graphql
+jxql-validate graphql path/to/schema.graphql
 
 # Recursive validation
-jxql validate json-schema ./schemas -r
+jxql-validate json-schema ./schemas -r
 
 # Strict mode with detailed output
-jxql validate json-schema schema.json -s --format json
+jxql-validate json-schema schema.json -s --format json
 ```
 
 ### Convert Files
 
 ```bash
-# Convert JSON Schema to GraphQL
-jxql convert -i schema.json -o schema.graphql
+# Convert JSON Schema to GraphQL (input direction is auto-detected)
+jxql --input schema.json --output schema.graphql
 
 # Convert GraphQL to JSON Schema
-jxql convert -i schema.graphql -o schema.json --direction graphql-to-json
-
-# Batch conversion
-jxql convert -i ./schemas -o ./output -r
+jxql --input schema.graphql --output schema.json
 ```
 
 ### Run Benchmarks
@@ -395,7 +387,7 @@ Check out the complete examples in:
 Always validate your schemas before deployment:
 
 ```bash
-jxql validate json-schema schema.json
+jxql-validate json-schema schema.json
 ```
 
 ### 3. Test Round-Trip Conversions
@@ -403,19 +395,29 @@ jxql validate json-schema schema.json
 Ensure your schema survives round-trip conversion:
 
 ```javascript
-const original = readJsonSchema("schema.json");
-const graphql = converter.convert(original, "json-to-graphql");
-const backToJson = converter.convert(graphql, "graphql-to-json");
+import { readFileSync } from "node:fs";
+import {
+  jsonSchemaToGraphQL,
+  graphqlToJsonSchema,
+} from "@json-schema-x-graphql/core";
+
+const original = JSON.parse(readFileSync("schema.json", "utf-8"));
+const graphql = jsonSchemaToGraphQL(original);
+const backToJson = graphqlToJsonSchema(graphql);
 // Verify: original ≈ backToJson
 ```
 
 ### 4. Use Strict Mode for Critical Schemas
 
 ```javascript
-const converter = new Converter({
-  validate: true,
-  strict: true,
+import { Converter } from "@json-schema-x-graphql/core";
+
+const converter = new Converter();
+const result = await converter.convert({
+  jsonSchema: JSON.stringify(schema),
+  options: { validate: true, failOnWarning: true },
 });
+// result.success is false when there are errors — or warnings, with failOnWarning
 ```
 
 ### 5. Follow GraphQL Naming Conventions

@@ -19,7 +19,7 @@ type User {
 }
 ```
 
-**Recommended Pattern**: use `x-graphql-args`
+**Recommended Pattern**: use `x-graphql-arguments`
 Define arguments in a specific extension object attached to the property.
 
 ```json
@@ -27,7 +27,7 @@ Define arguments in a specific extension object attached to the property.
   "properties": {
     "avatar": {
       "type": "string",
-      "x-graphql-args": {
+      "x-graphql-arguments": {
         "size": {
           "type": "integer",
           "default": 100
@@ -64,7 +64,7 @@ type User {
 
 1.  **Single Source**: Define the entity once in `user.schema.json`.
 2.  **Contextual Generation**: Use the converter's ability to generate both.
-    - **Auto-Generation**: If a schema is referenced in an `x-graphql-args` position, the converter currently (or should) generate an `Input` variant automatically (e.g., `UserInput`).
+    - **Auto-Generation**: If a schema is referenced in an `x-graphql-arguments` position, the converter currently (or should) generate an `Input` variant automatically (e.g., `UserInput`).
     - **Explicit Split**: For complex cases, maintain `user-input.schema.json` and `user-output.schema.json` that inherit from a `user-base.schema.json` using `allOf`.
 
 ```json
@@ -203,7 +203,7 @@ Or, strictly rely on the converter's option `sortFields: false`, which respects 
 
 | Concept        | Difficulty | Native Mechanism   | Recommended `x-graphql` Pattern         |
 | :------------- | :--------- | :----------------- | :-------------------------------------- |
-| **Arguments**  | High       | `field(arg: Type)` | `x-graphql-args` object                 |
+| **Arguments**  | High       | `field(arg: Type)` | `x-graphql-arguments` object            |
 | **Interfaces** | Med        | `implements`       | `x-graphql-implements` + `allOf`        |
 | **Inputs**     | Med        | `input` vs `type`  | Contextual generation or Explicit Split |
 | **Unions**     | Med        | `union`            | `oneOf` + `x-graphql-union` name tag    |

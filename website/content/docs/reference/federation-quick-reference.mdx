@@ -156,11 +156,12 @@ Generated: `price: Float @override(from: "legacy-service")`
 ## Convert & Validate
 
 ```bash
-# Convert schema to SDL (Node.js)
-node converters/node/dist/cli.js --input your-schema.json
+# Convert schema to SDL (Node.js CLI)
+node converters/cli/dist/index.js --input your-schema.json
 
-# Convert schema to SDL (Rust)
-./converters/rust/target/release/jxql --input your-schema.json
+# Convert schema to SDL (Rust jxql; build with --features cli)
+cargo build --release --bin jxql --features cli
+./target/release/jxql --input your-schema.json
 
 # Compose supergraph (requires Rover)
 rover supergraph compose --config supergraph.yaml

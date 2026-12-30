@@ -6,6 +6,8 @@ title: Comprehensive Guide to JSON Schema x GraphQL Overrides
 
 This guide details the advanced capabilities of the JSON Schema to GraphQL converter, focusing on the `x-graphql` extension object. This extension allows for precise control over the generated GraphQL SDL, enabling full support for Apollo Federation, complex type systems, and runtime directives.
 
+> **Note:** The `x-graphql` object format shown in this guide is read by the Rust converter (`json-schema-x-graphql`). The Node.js converter (`@json-schema-x-graphql/core`) uses flat `x-graphql-*` keys instead (e.g. `x-graphql-type`, `x-graphql-federation-keys`) — see [x-graphql Extensions](/docs/x-graphql) and the [Attribute Reference](/docs/reference/x-graphql-attributes).
+
 ## Table of Contents
 
 1. [GraphQL Scalar Type Overrides](#1-graphql-scalar-type-overrides)
