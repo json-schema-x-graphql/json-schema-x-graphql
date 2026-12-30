@@ -31,13 +31,17 @@ if (
         });
         const resource = defaultResource().merge(customResource);
 
-        const provider = new WebTracerProvider({ resource });
+        // OTel SDK 2.x registers span processors via the constructor's
+        // `spanProcessors` option; the old provider.addSpanProcessor() API
+        // no longer exists.
         memoryExporter = new InMemorySpanExporter();
-
-        provider.addSpanProcessor(new SimpleSpanProcessor(memoryExporter));
-        provider.addSpanProcessor(
-          new SimpleSpanProcessor(new ConsoleSpanExporter()),
-        );
+        const provider = new WebTracerProvider({
+          resource,
+          spanProcessors: [
+            new SimpleSpanProcessor(memoryExporter),
+            new SimpleSpanProcessor(new ConsoleSpanExporter()),
+          ],
+        });
 
         provider.register({
           contextManager: new ZoneContextManager(),

@@ -1,9 +1,26 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import path from "path";
 
 export default defineConfig({
   base: process.env.VITE_BASE_URL || "/",
   plugins: [react()],
+  resolve: {
+    alias: {
+      // The converter barrel re-exports generateTypeScript, which imports the
+      // Node-only @graphql-codegen packages. Alias them to a browser stub so
+      // the bundle contains no unresolvable bare specifiers (the web app never
+      // calls generateTypeScript — only the CLI does).
+      "@graphql-codegen/core": path.resolve(
+        __dirname,
+        "src/lib/browser-stubs/graphql-codegen.js",
+      ),
+      "@graphql-codegen/typescript": path.resolve(
+        __dirname,
+        "src/lib/browser-stubs/graphql-codegen.js",
+      ),
+    },
+  },
   server: {
     port: 5176,
     strictPort: true,
@@ -18,17 +35,7 @@ export default defineConfig({
       // initialized in CI. The dynamic import in CodeMirrorEditor.jsx handles the missing
       // package gracefully at runtime via .catch(). Marking it external prevents Vite from
       // failing to resolve the package during the production build.
-      external: [
-        "@visual-json/react",
-        // @graphql-codegen packages use Node.js-only APIs (createRequire, path, process)
-        // and are pulled in transitively via the converter's generateTypeScript re-export.
-        // They are only used by the CLI, never in the browser app.
-        "@graphql-codegen/core",
-        "@graphql-codegen/plugin-helpers",
-        "@graphql-codegen/typescript",
-        "@graphql-codegen/visitor-plugin-common",
-        "@graphql-codegen/schema-ast",
-      ],
+      external: ["@visual-json/react"],
     },
   },
   define: {
