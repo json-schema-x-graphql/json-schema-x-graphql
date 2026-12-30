@@ -108,6 +108,30 @@ export function extractDirectives(schema, options) {
                 args: { from: schema["x-graphql-federation-override-from"] },
             });
         }
+        // @tag is repeatable: accept both the singular and plural spellings, and
+        // each may be a string, an array of strings, or an array of `{ name }`
+        // objects (the shape the nested `x-graphql-federation.tags` key normalizes
+        // into). Mirrors the Rust converter's `x-graphql-federation-tags` handling.
+        for (const tagName of normalizeFederationTags(schema["x-graphql-federation-tag"])) {
+            directives.push({ name: "tag", args: { name: tagName } });
+        }
+        for (const tagName of normalizeFederationTags(schema["x-graphql-federation-tags"])) {
+            directives.push({ name: "tag", args: { name: tagName } });
+        }
+        // @context (Federation 2.8): `x-graphql-federation-context: "name"` on
+        // types, or an array of names for the repeatable form.
+        const contexts = toStringList(schema["x-graphql-federation-context"]);
+        for (const contextName of contexts) {
+            directives.push({ name: "context", args: { name: contextName } });
+        }
+        // @fromContext (Federation 2.8): `x-graphql-federation-from-context: "$"`
+        // on an argument.
+        if (typeof schema["x-graphql-federation-from-context"] === "string") {
+            directives.push({
+                name: "fromContext",
+                args: { field: schema["x-graphql-federation-from-context"] },
+            });
+        }
     }
     // 3. Controlled vocabulary concepts (not federation-gated; matches Rust)
     if (typeof schema["x-graphql-field-vocabulary"] === "string") {
@@ -144,6 +168,39 @@ export function extractDirectives(schema, options) {
     return directives;
 }
 import { formatGraphQLValue } from "../graphql-literal.js";
+/**
+ * Coerce an `x-graphql-federation-tag(s)` value into a list of tag names.
+ *
+ * Accepted shapes: `"x"`, `["x", "y"]`, `[{ name: "x" }, ...]`,
+ * `{ name: "x" }`. Anything else (booleans, numbers, missing `name`) yields
+ * no tags rather than emitting an invalid `@tag` directive.
+ */
+function normalizeFederationTags(value) {
+    if (value === undefined || value === null)
+        return [];
+    const items = Array.isArray(value) ? value : [value];
+    const tags = [];
+    for (const item of items) {
+        if (typeof item === "string") {
+            tags.push(item);
+        }
+        else if (item &&
+            typeof item === "object" &&
+            typeof item.name === "string") {
+            tags.push(item.name);
+        }
+    }
+    return tags;
+}
+/** Coerce a string or array of strings into a list of strings. */
+function toStringList(value) {
+    if (typeof value === "string")
+        return [value];
+    if (Array.isArray(value)) {
+        return value.filter((v) => typeof v === "string");
+    }
+    return [];
+}
 export function printDirectives(directives) {
     if (directives.length === 0) {
         return "";
@@ -191,6 +248,12 @@ function isFederationDirective(name) {
         "requiresScopes",
         "policy",
         "interfaceObject",
+        "context",
+        "fromContext",
+        "cacheTag",
+        "cost",
+        "listSize",
+        "composeDirective",
     ]);
     return federationDirectives.has(name);
 }

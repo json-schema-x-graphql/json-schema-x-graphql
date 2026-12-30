@@ -1751,6 +1751,15 @@ function detectFederationVersion(schema: JsonSchema): FederationVersion {
       current["x-graphql-federation-authenticated"] ||
       current["x-graphql-federation-interface-object"] ||
       current["x-graphql-federation-requires-scopes"] ||
+      current["x-graphql-federation-policy"] ||
+      current["x-graphql-federation-tag"] ||
+      current["x-graphql-federation-tags"] ||
+      current["x-graphql-federation-external"] ||
+      current["x-graphql-federation-requires"] ||
+      current["x-graphql-federation-provides"] ||
+      current["x-graphql-federation-override-from"] ||
+      current["x-graphql-federation-context"] ||
+      current["x-graphql-federation-from-context"] ||
       current["x-graphql-federation-extends"]
     ) {
       return "V2";

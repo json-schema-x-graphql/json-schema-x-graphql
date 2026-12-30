@@ -101,6 +101,9 @@ export function extractExtensions(schema) {
                         extensions.federationInaccessible = fed.inaccessible;
                     if (fed.extends)
                         extensions.federationExtends = fed.extends;
+                    if (fed.tags !== undefined) {
+                        extensions.federationTags = parseFederationTags(fed.tags);
+                    }
                     if (fed.authenticated) {
                         // Add to directives if not handled by interface properties
                         const directives = extensions.typeDirectives || [];
@@ -143,6 +146,10 @@ export function extractExtensions(schema) {
                 break;
             case "federation-tag":
                 extensions.federationTag = value;
+                extensions.federationTags = parseFederationTags(value);
+                break;
+            case "federation-tags":
+                extensions.federationTags = parseFederationTags(value);
                 break;
             case "federation-requires-scopes":
                 extensions.federationRequiresScopes = value;
@@ -321,10 +328,38 @@ export function generateTypeFederationDirectives(extensions) {
         directives.push("@inaccessible");
     }
     // @tag directive
-    if (extensions.federationTag) {
-        directives.push(buildFederationDirective("tag", { name: extensions.federationTag }));
+    for (const tagName of federationTagNames(extensions)) {
+        directives.push(buildFederationDirective("tag", { name: tagName }));
     }
     return directives;
+}
+/**
+ * Parse an `x-graphql-federation-tag(s)` value into a list of tag names.
+ * Accepts `"x"`, `["x", "y"]`, `{ name: "x" }` and `[{ name: "x" }]`.
+ */
+export function parseFederationTags(value) {
+    if (value === undefined || value === null)
+        return [];
+    const items = Array.isArray(value) ? value : [value];
+    const tags = [];
+    for (const item of items) {
+        if (typeof item === "string") {
+            tags.push(item);
+        }
+        else if (item &&
+            typeof item === "object" &&
+            typeof item.name === "string") {
+            tags.push(item.name);
+        }
+    }
+    return tags;
+}
+/** Effective tag names for an extensions object (plural list wins if set). */
+function federationTagNames(extensions) {
+    if (extensions.federationTags && extensions.federationTags.length > 0) {
+        return extensions.federationTags;
+    }
+    return extensions.federationTag ? [extensions.federationTag] : [];
 }
 /**
  * Generate federation directives for a field

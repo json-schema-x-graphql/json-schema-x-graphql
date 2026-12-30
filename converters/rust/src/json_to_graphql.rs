@@ -989,13 +989,28 @@ fn convert_type_definition(
             .push(serde_json::json!({ "name": "composeDirective", "arguments": { "name": cd } }));
     }
 
-    // @tag
-    if let Some(tags) = obj
-        .get("x-graphql-federation-tags")
-        .and_then(|v| v.as_array())
-    {
-        for tag in tags {
-            if let Some(name) = tag.as_str() {
+    // @tag — repeatable. Accept the plural key (strings or `{ name }` objects)
+    // and the singular key (string, array, or `{ name }` object), matching the
+    // Node converter.
+    let tag_names = |value: &serde_json::Value| -> Vec<String> {
+        let items: Vec<&serde_json::Value> = match value {
+            serde_json::Value::Array(items) => items.iter().collect(),
+            other => vec![other],
+        };
+        items
+            .into_iter()
+            .filter_map(|item| match item {
+                serde_json::Value::String(name) => Some(name.clone()),
+                serde_json::Value::Object(obj) => {
+                    obj.get("name").and_then(|v| v.as_str()).map(str::to_string)
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    for key in ["x-graphql-federation-tag", "x-graphql-federation-tags"] {
+        if let Some(value) = obj.get(key) {
+            for name in tag_names(value) {
                 directives_json
                     .push(serde_json::json!({ "name": "tag", "arguments": { "name": name } }));
             }

@@ -43,6 +43,8 @@ export interface XGraphQLExtensions {
   federationOverrideFrom?: string;
   federationInaccessible?: boolean;
   federationTag?: string;
+  /** All `@tag` names, from either `x-graphql-federation-tag` or `x-graphql-federation-tags`. */
+  federationTags?: string[];
   federationRequiresScopes?: string[][];
   federationPolicy?: string[][];
   federationExtends?: boolean;
@@ -202,6 +204,9 @@ export function extractExtensions(
           if (fed.inaccessible)
             extensions.federationInaccessible = fed.inaccessible;
           if (fed.extends) extensions.federationExtends = fed.extends;
+          if (fed.tags !== undefined) {
+            extensions.federationTags = parseFederationTags(fed.tags);
+          }
           if (fed.authenticated) {
             // Add to directives if not handled by interface properties
             const directives = extensions.typeDirectives || [];
@@ -247,6 +252,10 @@ export function extractExtensions(
         break;
       case "federation-tag":
         extensions.federationTag = value as string;
+        extensions.federationTags = parseFederationTags(value);
+        break;
+      case "federation-tags":
+        extensions.federationTags = parseFederationTags(value);
         break;
       case "federation-requires-scopes":
         extensions.federationRequiresScopes = value as string[][];
@@ -476,13 +485,41 @@ export function generateTypeFederationDirectives(
   }
 
   // @tag directive
-  if (extensions.federationTag) {
-    directives.push(
-      buildFederationDirective("tag", { name: extensions.federationTag }),
-    );
+  for (const tagName of federationTagNames(extensions)) {
+    directives.push(buildFederationDirective("tag", { name: tagName }));
   }
 
   return directives;
+}
+
+/**
+ * Parse an `x-graphql-federation-tag(s)` value into a list of tag names.
+ * Accepts `"x"`, `["x", "y"]`, `{ name: "x" }` and `[{ name: "x" }]`.
+ */
+export function parseFederationTags(value: unknown): string[] {
+  if (value === undefined || value === null) return [];
+  const items = Array.isArray(value) ? value : [value];
+  const tags: string[] = [];
+  for (const item of items) {
+    if (typeof item === "string") {
+      tags.push(item);
+    } else if (
+      item &&
+      typeof item === "object" &&
+      typeof (item as { name?: unknown }).name === "string"
+    ) {
+      tags.push((item as { name: string }).name);
+    }
+  }
+  return tags;
+}
+
+/** Effective tag names for an extensions object (plural list wins if set). */
+function federationTagNames(extensions: XGraphQLExtensions): string[] {
+  if (extensions.federationTags && extensions.federationTags.length > 0) {
+    return extensions.federationTags;
+  }
+  return extensions.federationTag ? [extensions.federationTag] : [];
 }
 
 /**
