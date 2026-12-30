@@ -7,9 +7,11 @@ import { Converter } from "@json-schema-x-graphql/core";
 
 const require = createRequire(import.meta.url);
 const {
+  BINDINGS_FILE_NAME,
   DEFAULT_CONVERTER_OPTIONS,
   MANIFEST_COMPILER_OPTIONS,
   MANIFEST_FORMAT_VERSION,
+  buildRestBindingsDocument,
   canonicalJson,
   collectEndpointSchemas,
   compareCodeUnits,
@@ -31,6 +33,7 @@ export async function compileSchemas({
 
   const converter = new Converter();
   const artifacts = [];
+  const bindingEntries = [];
   const expectedSdlFiles = new Set();
 
   const sortedEndpoints = [...config.endpoints].sort((a, b) =>
@@ -78,6 +81,8 @@ export async function compileSchemas({
     writeFileAtomic(sdlAbsPath, sdlText);
     expectedSdlFiles.add(sdlFileName);
 
+    bindingEntries.push({ endpoint, jsonSchema });
+
     artifacts.push({
       name: endpoint.name,
       sdlPath: sdlRelPath,
@@ -91,13 +96,30 @@ export async function compileSchemas({
           },
         ],
       },
+      // Filled in below once the shared bindings document is written.
       bindingsPath: null,
+      bindingsSha256: null,
     });
   }
 
   for (const entry of fs.readdirSync(compiledDir)) {
     if (entry.endsWith(".graphql") && !expectedSdlFiles.has(entry)) {
       fs.rmSync(path.join(compiledDir, entry), { force: true });
+    }
+  }
+
+  // Extract declarative x-rest-binding metadata into the shared sidecar.
+  // Always written (possibly with an empty `bindings` map) so the manifest
+  // contract is stable; only endpoints with bindings get a bindingsPath.
+  const bindingsDocument = buildRestBindingsDocument(bindingEntries);
+  const bindingsText = canonicalJson(bindingsDocument);
+  const bindingsAbsPath = path.join(compiledDir, BINDINGS_FILE_NAME);
+  writeFileAtomic(bindingsAbsPath, bindingsText);
+  const bindingsSha256 = sha256Hex(Buffer.from(bindingsText, "utf8"));
+  for (const artifact of artifacts) {
+    if (bindingsDocument.bindings[artifact.name]) {
+      artifact.bindingsPath = `${compiledDirName}/${BINDINGS_FILE_NAME}`;
+      artifact.bindingsSha256 = bindingsSha256;
     }
   }
 
@@ -114,6 +136,8 @@ export async function compileSchemas({
     compiledDir,
     manifestPath,
     manifest,
+    bindingsPath: bindingsAbsPath,
+    bindings: bindingsDocument,
   };
 }
 

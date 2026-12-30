@@ -16,6 +16,10 @@ export interface ValidationResult {
     warnings: ValidationError[];
 }
 /**
+ * Validate a declarative `x-rest-binding` object.
+ */
+export declare function validateRestBinding(binding: unknown, path: string, declaredArgNames?: Iterable<string>): ValidationError[];
+/**
  * Validate all x-graphql extensions in a JSON Schema
  */
 export declare function validateSchema(schema: Record<string, unknown>, path?: string): ValidationResult;

@@ -7,12 +7,14 @@ const { ApolloGateway, IntrospectAndCompose } = require('@apollo/gateway');
 const { gql } = require('graphql-tag');
 const {
   DEFAULT_CONVERTER_OPTIONS,
+  buildRestBindingsDocument,
   collectEndpointSchemas,
   formatCompiledSdl,
   loadCompiledArtifacts,
   loadEndpointsConfig,
   resolveCompileMode,
 } = require('./lib/artifacts.js');
+const { RESTOrchestrationEngine } = require('./rest-orchestration-engine.js');
 
 // Recursive utility to map raw REST API response fields to camelCase GraphQL fields,
 // resolving local $ref schemas, remapping renames, normalising key formats (handling spaces/hyphens),
@@ -108,6 +110,7 @@ async function convertEndpointsAtRuntime(gatewayDir) {
   const converterInstance = new Converter();
   const artifactsByName = new Map();
 
+  const bindingEntries = [];
   for (const endpoint of config.endpoints) {
     const schemaRefs = collectEndpointSchemas(gatewayDir, endpoint);
     if (schemaRefs.length !== 1) {
@@ -133,9 +136,10 @@ async function convertEndpointsAtRuntime(gatewayDir) {
       jsonSchema,
       bindingsPath: null,
     });
+    bindingEntries.push({ endpoint, jsonSchema });
   }
 
-  return { config, artifactsByName };
+  return { config, artifactsByName, restBindings: buildRestBindingsDocument(bindingEntries) };
 }
 
 async function loadEndpointsForMode({ gatewayDir = __dirname, env = process.env, logger = console } = {}) {
@@ -208,7 +212,11 @@ async function executeRESTOperation(serviceConfig, operationNameOrEntity, args =
 async function start() {
   console.log('=== Starting Federated REST Emulator & Stitching Gateway ===');
 
-  const { mode, config, artifactsByName } = await loadEndpointsForMode({ gatewayDir: __dirname });
+  const { mode, config, artifactsByName, restBindings } = await loadEndpointsForMode({ gatewayDir: __dirname });
+  const restEngine = new RESTOrchestrationEngine(
+    restBindings ?? { bindingsFormatVersion: '1.0', bindings: {} },
+    axios,
+  );
   console.log(`Loaded endpoints-config.yaml with ${config.endpoints.length} services (mode: ${mode}).\n`);
 
   const endpointsByName = new Map(config.endpoints.map(endpoint => [endpoint.name, endpoint]));
@@ -242,8 +250,10 @@ async function start() {
     Query: {
       geocode: async (_, args) => {
         try {
-          const data = await executeRESTOperation(nominatimConfig, 'geocode', args);
-          return mapRestToGraphQL(data, fwdSchemaObj);
+          // Declarative x-rest-binding via RESTOrchestrationEngine; the
+          // engine applies responseMapping, so the result is already
+          // GraphQL-shaped. Other subgraphs keep executeRESTOperation.
+          return await restEngine.execute('NominatimGeocoding', 'query.geocode', { args });
         } catch (err) {
           console.error('[Nominatim Subgraph] REST Error:', err.message);
           throw new Error('Failed to query Nominatim REST API');
