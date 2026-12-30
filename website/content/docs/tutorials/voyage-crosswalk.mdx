@@ -108,10 +108,10 @@ When generating the SDL:
 
 ```bash
 # Generate Locations Subgraph
-json-schema-x-graphql convert locations.schema.json --out locations.graphql --federation-version 2
+json-schema-x-graphql --input locations.schema.json --output locations.graphql --federation-version V2
 
 # Generate Reviews Subgraph
-json-schema-x-graphql convert reviews.schema.json --out reviews.graphql --federation-version 2
+json-schema-x-graphql --input reviews.schema.json --output reviews.graphql --federation-version V2
 ```
 
 ### 1.3 Supergraph Composition
@@ -225,7 +225,7 @@ Detailed flow for `json-schema-x-graphql` pipelines:
     ```
 2.  **Generate SDL**:
     ```bash
-    json-schema-x-graphql convert schema.json > schema.graphql
+    json-schema-x-graphql --input schema.json > schema.graphql
     ```
 3.  **Run Apollo Schema Checks**:
     ```bash
@@ -248,8 +248,8 @@ Using `x-graphql-description` ensures that all types and fields in GraphOS have 
 
 | Apollo Concept    | GraphQL Directive        | JSON Schema Attribute (`x-graphql-`) |
 | :---------------- | :----------------------- | :----------------------------------- |
-| **Entity Key**    | `@key(fields: "id")`     | `federation: { keys: ["id"] }`       |
-| **Shareable**     | `@shareable`             | `federation: { shareable: true }`    |
+| **Entity Key**    | `@key(fields: "id")`     | `federation-keys: ["id"]`            |
+| **Shareable**     | `@shareable`             | `federation-shareable: true`         |
 | **Override**      | `@override(from: "x")`   | `federation-override-from: "x"`      |
 | **Inaccessible**  | `@inaccessible`          | `federation-inaccessible: true`      |
 | **Authenticated** | `@authenticated`         | `federation-authenticated: true`     |

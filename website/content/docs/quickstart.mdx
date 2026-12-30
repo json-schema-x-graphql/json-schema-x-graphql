@@ -17,9 +17,9 @@ npm install @json-schema-x-graphql/core
 ### Convert JSON Schema → GraphQL SDL
 
 ```ts
-import { convertJsonSchemaToGraphQL } from "@json-schema-x-graphql/core";
+import { jsonSchemaToGraphQL } from "@json-schema-x-graphql/core";
 
-const sdl = convertJsonSchemaToGraphQL({
+const sdl = jsonSchemaToGraphQL({
   $schema: "http://json-schema.org/draft-07/schema#",
   title: "Product",
   type: "object",
@@ -42,9 +42,9 @@ console.log(sdl);
 ### Convert GraphQL SDL → JSON Schema
 
 ```ts
-import { convertGraphQLToJsonSchema } from "@json-schema-x-graphql/core";
+import { graphqlToJsonSchema } from "@json-schema-x-graphql/core";
 
-const schema = convertGraphQLToJsonSchema(`
+const schema = graphqlToJsonSchema(`
   type Product {
     id: String!
     name: String!
@@ -73,7 +73,9 @@ or the repository itself (source build or a pinned git URL).
     npm install @json-schema-x-graphql/core@latest
 
     # CLI without installing — npx resolves the published release
-    npx @json-schema-x-graphql/core@latest --help
+    # (the CLI ships as @json-schema-x-graphql/cli with the
+    # `json-schema-x-graphql` binary)
+    npx -p @json-schema-x-graphql/cli json-schema-x-graphql --help
     ```
 
     Prebuilt binaries (`jxql` Rust CLI, WASM bundle, Node CLI) are attached to

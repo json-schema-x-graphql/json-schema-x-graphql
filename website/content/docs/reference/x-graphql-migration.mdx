@@ -6,7 +6,7 @@ title: X-GraphQL Migration Guide
 
 **Upgrading to x-graphql v2.0 - Breaking Changes, Migration Paths, and Automated Tools**
 
-Version: 2.11.0
+Version: 2.9.0
 Last Updated: December 2026
 
 ---
@@ -243,16 +243,9 @@ Best for:
 **Node.js**:
 
 ```bash
-npm install -g json-schema-x-graphql
+npm install -g @json-schema-x-graphql/cli
 # or
-npx json-schema-x-graphql migrate
-```
-
-**Standalone Script**:
-
-```bash
-curl -O https://raw.githubusercontent.com/json-schema-x-graphql/json-schema-x-graphql/main/scripts/migrate-to-v2.sh
-chmod +x migrate-to-v2.sh
+npx -p @json-schema-x-graphql/cli jxql-migrate --input schema.json
 ```
 
 ### Basic Usage
@@ -260,108 +253,37 @@ chmod +x migrate-to-v2.sh
 **Migrate Single File**:
 
 ```bash
-json-schema-x-graphql migrate --input schema.json --output schema.v2.json
+jxql-migrate --input schema.json --output schema.v2.json
 ```
 
-**Migrate Directory**:
+**Migrate a Directory** (the tool processes one file at a time):
 
 ```bash
-json-schema-x-graphql migrate --input ./schemas --output ./schemas-v2 --recursive
+for schema in ./schemas/*.json; do
+  jxql-migrate --input "$schema" --output "./schemas-v2/$(basename "$schema")"
+done
 ```
 
-**In-Place Migration** (⚠️ overwrites files):
+**In-Place Migration** (⚠️ overwrites the input file):
 
 ```bash
-json-schema-x-graphql migrate --input ./schemas --in-place --backup
+jxql-migrate --input schema.json --write
 ```
 
-### Migration Script Options
+### Migration Tool Options
 
 ```bash
-json-schema-x-graphql migrate [options]
+jxql-migrate [OPTIONS] [INPUT]
 
 Options:
-  -i, --input <path>        Input file or directory
-  -o, --output <path>       Output file or directory
-  -r, --recursive           Process subdirectories
-  --in-place                Overwrite input files
-  --backup                  Create .bak backup before in-place
-  --dry-run                 Show changes without writing
-  --report <path>           Generate migration report
-  --strict                  Fail on any warnings
-  --federation-only         Only migrate federation attributes
-  --verbose                 Detailed logging
+  -i, --input <INPUT>    Path to input JSON Schema file (can also be passed as positional argument)
+  -o, --output <OUTPUT>  Path to output JSON Schema file (defaults to stdout)
+  -w, --write            Overwrite the input file in-place
+  -h, --help             Print help
 ```
 
-### Example: Dry Run
-
-```bash
-json-schema-x-graphql migrate \
-  --input ./schemas \
-  --dry-run \
-  --report migration-report.json \
-  --verbose
-```
-
-**Output**:
-
-```
-Analyzing schemas...
-Found 42 schemas to migrate
-
-Changes Summary:
-  - x-graphql-keys → x-graphql-federation-keys: 23 occurrences
-  - x-graphql-shareable → x-graphql-federation-shareable: 15 occurrences
-  - x-graphql-type (object) → x-graphql-type-name + x-graphql-type-kind: 8 occurrences
-  - x-graphql-external → x-graphql-federation-external: 12 occurrences
-
-Warnings:
-  - schema-a.json: Custom attribute 'x-graphql-custom-directive' not migrated (manual review needed)
-  - schema-b.json: Ambiguous 'x-graphql-type' value (manual review needed)
-
-No files modified (dry run mode).
-Report saved to: migration-report.json
-```
-
-### Migration Report
-
-The migration tool generates a JSON report:
-
-```json
-{
-  "summary": {
-    "totalSchemas": 42,
-    "migratedSchemas": 40,
-    "skippedSchemas": 2,
-    "totalChanges": 58,
-    "warnings": 2,
-    "errors": 0
-  },
-  "changes": [
-    {
-      "file": "user-schema.json",
-      "path": "$.x-graphql-keys",
-      "change": "renamed",
-      "from": "x-graphql-keys",
-      "to": "x-graphql-federation-keys",
-      "value": ["id"]
-    }
-  ],
-  "warnings": [
-    {
-      "file": "schema-a.json",
-      "message": "Custom attribute 'x-graphql-custom-directive' requires manual review",
-      "path": "$.x-graphql-custom-directive"
-    }
-  ],
-  "skipped": [
-    {
-      "file": "invalid-schema.json",
-      "reason": "Not a valid JSON Schema"
-    }
-  ]
-}
-```
+The migrator rewrites the deprecated nested `x-graphql-federation` object
+into the flat `x-graphql-federation-*` keys.
 
 ---
 
@@ -508,36 +430,30 @@ If you want different descriptions for GraphQL vs JSON Schema:
 **Node.js Validator**:
 
 ```bash
-npm install -g json-schema-x-graphql
-json-schema-x-graphql validate ./schemas/**/*.json
+npm install -g @json-schema-x-graphql/cli
+jxql-validate json-schema ./schemas --recursive
 ```
 
-**Rust Validator**:
+**Rust Converter** (validates by default during conversion):
 
 ```bash
-cargo install json-schema-x-graphql
-json-schema-x-graphql validate ./schemas
+cargo install json-schema-x-graphql --features cli
+jxql --input schema.json --output schema.graphql
+# Add --no-validate to skip validation
 ```
 
 **Validation Output**:
 
 ```
-Validating 42 schemas...
+📄 schemas/order.json
+  ❌ Errors:
+    • [x-graphql] $.x-graphql-type-kind: Invalid type kind 'ENTITY'. Must be one of: OBJECT, INTERFACE, UNION, INPUT_OBJECT, ENUM
 
-✓ user-schema.json (34 x-graphql attributes)
-✓ product-schema.json (28 x-graphql attributes)
-✗ order-schema.json (2 errors, 1 warning)
-  Error: Unknown attribute 'x-graphql-keys' at $.x-graphql-keys
-         Did you mean 'x-graphql-federation-keys'?
-  Error: Invalid value for 'x-graphql-type-kind' at $.x-graphql-type-kind
-         Expected one of: OBJECT, INTERFACE, UNION, INPUT_OBJECT
-  Warning: Deprecated attribute 'x-graphql-type' at $.x-graphql-type
-
-Summary:
-  Total: 42 schemas
-  Valid: 40
-  Invalid: 2
-  Warnings: 1
+📊 Summary:
+  Files validated: 1
+  Total errors: 1
+  Total warnings: 0
+  ❌ Some schemas have errors
 ```
 
 ### Test Conversions
@@ -546,10 +462,9 @@ Summary:
 
 ```bash
 # Generate GraphQL SDL from migrated schemas
-json-schema-x-graphql convert \
-  --input ./schemas-v2 \
-  --output ./sdl-output \
-  --format graphql
+for schema in ./schemas-v2/*.json; do
+  jxql --input "$schema" --output "./sdl-output/$(basename "${schema%.json}").graphql"
+done
 
 # Validate SDL with GraphQL tools
 graphql-schema-linter ./sdl-output/**/*.graphql
@@ -819,6 +734,6 @@ git revert <migration-commit-hash>
 
 ---
 
-**Version**: 2.11.0
+**Version**: 2.9.0
 **Last Updated**: December 2026
 **Status**: ✅ Complete

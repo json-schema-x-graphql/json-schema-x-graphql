@@ -4,7 +4,7 @@ title: CLI Wrapper Guide - X-GraphQL Converters
 
 # CLI Wrapper Guide - X-GraphQL Converters
 
-**Version:** 2.11.0
+**Version:** 2.9.0
 **Last Updated:** December 2026
 **Status:** Production Ready
 
@@ -35,29 +35,28 @@ This guide covers the CLI wrappers for both the Node.js and Rust converters, pro
 ### Node.js Converter
 
 ```bash
-# Install globally
-npm install -g @json-schema-x-graphql/core
+# Install globally (provides the `json-schema-x-graphql` binary)
+npm install -g @json-schema-x-graphql/cli
 
-# Or use locally
-cd converters/node
-npm install
-npm run build
+# Or use locally (from the repo root)
+pnpm install
+pnpm --filter @json-schema-x-graphql/cli run build
 
 # Run with npx
-npx json-schema-x-graphql --help
+npx -p @json-schema-x-graphql/cli json-schema-x-graphql --help
 ```
 
 ### Rust Converter
 
 ```bash
-# Build from source
+# Build from source (the jxql binary requires the `cli` feature)
 cd converters/rust
-cargo build --release
+cargo build --release --bin jxql --features cli
 
-# The binary will be at: target/release/jxql
+# The binary will be at: target/release/jxql (workspace root)
 
 # Optional: Install globally
-cargo install --path .
+cargo install --path . --features cli
 ```
 
 ---
@@ -66,7 +65,7 @@ cargo install --path .
 
 ### Command: `json-schema-x-graphql`
 
-**Location:** `converters/node/dist/cli.js`
+**Location:** `converters/cli/dist/index.js`
 
 ### Basic Syntax
 
@@ -129,7 +128,7 @@ json-schema-x-graphql --input schema.json \
 
 ### Command: `jxql`
 
-**Location:** `converters/rust/target/release/jxql`
+**Location:** `target/release/jxql` (workspace root; build with `cargo build --release --bin jxql --features cli`)
 
 ### Basic Syntax
 
@@ -741,8 +740,8 @@ jxql: command not found
 
 ```bash
 cd converters/rust
-cargo build --release
-# Use full path: ./target/release/jxql
+cargo build --release --bin jxql --features cli
+# Use full path from the repo root: target/release/jxql
 ```
 
 #### 3. Invalid Schema
@@ -776,13 +775,10 @@ Conversion failed: ...
 ### Debug Mode
 
 ```bash
-# Node.js - set verbose mode
-VERBOSE=1 json-schema-x-graphql --input schema.json
-
 # Rust - use debug build for better error messages
 cd converters/rust
-cargo build --bin jxql
-./target/debug/jxql --input schema.json
+cargo build --bin jxql --features cli
+# Binary: target/debug/jxql (workspace root)
 ```
 
 ---
@@ -862,7 +858,7 @@ jobs:
       - uses: actions/checkout@v3
       - uses: actions/setup-node@v3
       - name: Install converter
-        run: npm install -g @json-schema-x-graphql/core
+        run: npm install -g @json-schema-x-graphql/cli
       - name: Generate schemas
         run: |
           for schema in schemas/*.json; do
@@ -937,11 +933,11 @@ project/
 
 ## Additional Resources
 
-- **Main Documentation:** `../index`
-- **X-GraphQL Attribute Reference:** `./X-GRAPHQL-ATTRIBUTE-REFERENCE.md`
-- **Implementation Status:** `./IMPLEMENTATION-STATUS-CURRENT.md`
-- **Migration Guide:** `./MIGRATION-GUIDE.md`
-- **Troubleshooting:** `./TROUBLESHOOTING.md`
+- **Main Documentation:** [Guides](/docs/guides)
+- **X-GraphQL Attribute Reference:** [x-graphql Attributes](/docs/reference/x-graphql-attributes)
+- **Attribute Registry:** [x-graphql Registry](/docs/reference/x-graphql-registry)
+- **Migration Guide:** [x-graphql Migration](/docs/reference/x-graphql-migration)
+- **Troubleshooting:** see [Troubleshooting](#troubleshooting) above
 
 ---
 
@@ -954,5 +950,5 @@ project/
 ---
 
 **Document Version:** 1.0
-**Converter Version:** 2.11.0
+**Converter Version:** 2.9.0
 **Last Updated:** December 2026

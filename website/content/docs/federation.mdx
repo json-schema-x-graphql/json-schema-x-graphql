@@ -9,32 +9,33 @@ The converter has first-class support for Apollo Federation v2 — you can gener
 ## Enable federation output
 
 ```ts
-import { convertJsonSchemaToGraphQL } from "@json-schema-x-graphql/core";
+import { jsonSchemaToGraphQL } from "@json-schema-x-graphql/core";
 
-const sdl = convertJsonSchemaToGraphQL(schema, {
-  federation: {
-    enabled: true,
-    version: 2,
-    serviceName: "users",
-  },
+const sdl = jsonSchemaToGraphQL(schema, {
+  federationVersion: "V2",
 });
 ```
 
+Federation output is on by default (`federationVersion` defaults to `"V2"`);
+set `includeFederationDirectives: false` to strip federation directives from
+the output.
+
 ## Marking entity keys
 
-Use `x-graphql-federation` on the property that is your entity's `@key`:
+Use `x-graphql-federation-keys` on the type to declare its `@key`:
 
 ```json
 {
   "title": "User",
   "type": "object",
+  "x-graphql-federation-keys": ["id"],
   "properties": {
     "id": {
       "type": "string",
-      "x-graphql-type": "ID",
-      "x-graphql-federation": { "key": true }
+      "x-graphql-type": "ID"
     }
-  }
+  },
+  "required": ["id"]
 }
 ```
 
@@ -48,16 +49,19 @@ type User @key(fields: "id") {
 
 ## Supported Federation directives
 
-| Directive       | How to use                                                                      |
-| --------------- | ------------------------------------------------------------------------------- |
-| `@key`          | `"x-graphql-federation": { "key": "id" }` or `{ "key": true }` on the key field |
-| `@shareable`    | `"x-graphql-federation": { "shareable": true }` on the type                     |
-| `@external`     | `"x-graphql-federation": { "external": true }` on the field                     |
-| `@requires`     | `"x-graphql-federation": { "requires": "shippingAddress { zip }" }`             |
-| `@provides`     | `"x-graphql-federation": { "provides": "name" }`                                |
-| `@inaccessible` | `"x-graphql-federation": { "inaccessible": true }`                              |
-| `@override`     | `"x-graphql-federation": { "override": "legacy-users" }`                        |
+| Directive       | How to use                                                                        |
+| --------------- | --------------------------------------------------------------------------------- |
+| `@key`          | `"x-graphql-federation-keys": ["id"]` on the type                                 |
+| `@shareable`    | `"x-graphql-federation-shareable": true` on the type                              |
+| `@external`     | `"x-graphql-federation-external": true` on the field                              |
+| `@requires`     | `"x-graphql-federation-requires": "shippingAddress { zip }"` on the field          |
+| `@provides`     | `"x-graphql-federation-provides": "name"` on the field                            |
+| `@inaccessible` | `"x-graphql-federation-inaccessible": true` on the type or field                  |
+| `@override`     | `"x-graphql-federation-override-from": "legacy-users"` on the field                |
 
 ## Auto-detection mode
 
-Pass `federation: { autoDetect: true }` to let the converter infer federation annotations from `$id` fields and naming conventions without adding extension keys to every schema.
+Pass `federationVersion: "AUTO"` to let the converter detect whether the
+schema already uses federation extensions (`x-graphql-federation-*` keys or
+federation directives): it targets V2 when annotations are found and falls
+back to `NONE` otherwise.

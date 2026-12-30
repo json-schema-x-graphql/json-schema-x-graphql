@@ -88,10 +88,14 @@ cargo geiger --all-features
 
 ### CI Pipeline
 
-The `.github/workflows/ci.yml` runs all of the above automatically on every push, plus:
+The `.github/workflows/comprehensive-tests.yml` workflow runs the build,
+test, and coverage steps automatically on every push, plus:
 
 - Rust stable and beta channels
 - Tarpaulin coverage (cobertura format → Codecov)
+
+Security audits (`cargo audit`, `cargo deny`) run in
+`.github/workflows/security-audit.yml`.
 
 ---
 
@@ -132,6 +136,6 @@ cargo bench
 
 ## Related
 
-- [Converter README](https://github.com/json-schema-x-graphql/json-schema-x-graphql/blob/main/converters/rust/index)
-- [CI workflow](.github/workflows/ci.yml) — automated test/audit pipeline
+- [Converter README](https://github.com/json-schema-x-graphql/json-schema-x-graphql/blob/main/converters/rust/README.md)
+- [CI workflow](https://github.com/json-schema-x-graphql/json-schema-x-graphql/blob/main/.github/workflows/comprehensive-tests.yml) — automated test pipeline
 - [Security Audit script](https://github.com/json-schema-x-graphql/json-schema-x-graphql/blob/main/scripts/rust-security-audit.sh)

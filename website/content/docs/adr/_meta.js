@@ -9,4 +9,5 @@ export default {
   "0007-canonical-inline-vs-json-and-config": "ADR 0007: Inline vs. Config",
   "0008-subgraph-supergraph-metadata-naming": "ADR 0008: Metadata Naming",
   "0009-use-graphql-eslint-for-sdl-linting": "ADR 0009: GraphQL ESLint",
+  "0010-visual-editor-design": "ADR 0010: Visual Editor Design",
 };

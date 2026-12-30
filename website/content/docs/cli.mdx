@@ -4,56 +4,89 @@ title: CLI
 
 # CLI
 
-The package ships a CLI (`json-schema-x-graphql`) that can be used directly with `npx` or installed globally.
+Two command-line tools ship with this project, both flag-based (there are no
+subcommands):
+
+- **Node CLI** — the `json-schema-x-graphql` binary, published with the
+  `@json-schema-x-graphql/cli` package. Converts JSON Schema files to GraphQL
+  SDL.
+- **Rust CLI** — the `jxql` binary, built from the `json-schema-x-graphql`
+  crate (or downloaded as a prebuilt binary from GitHub releases). Converts
+  in both directions, auto-detecting the input format.
 
 ## Usage
 
 ```bash
-npx @json-schema-x-graphql/core <command> [options]
+# Node CLI (run without installing)
+npx -p @json-schema-x-graphql/cli json-schema-x-graphql --input schema.json
+
+# Node CLI (installed)
+json-schema-x-graphql --input schema.json --output schema.graphql
+
+# Rust CLI
+jxql --input schema.json --output schema.graphql
 ```
 
-## Commands
+Both converters auto-detect the input format where supported: `jxql` accepts
+either JSON Schema or GraphQL SDL (and remote URLs), while the Node CLI
+converts JSON Schema to GraphQL SDL.
 
-### `convert`
+## Common options
 
-Convert a JSON Schema file to GraphQL SDL (or vice-versa).
+| Option                        | Node CLI | `jxql` | Description                                      |
+| ----------------------------- | -------- | ------ | ------------------------------------------------ |
+| `-i, --input <INPUT>`         | ✓        | ✓      | Input file (`jxql` also accepts a URL)           |
+| `-o, --output <OUTPUT>`       | ✓        | ✓      | Output file (defaults to stdout)                 |
+| `--descriptions`              | ✓        | ✓      | Include descriptions in output                   |
+| `--preserve-order`            | ✓        | ✓      | Preserve field order                             |
+| `--federation-version <VER>`  | ✓ (`NONE\|V1\|V2\|AUTO`) | ✓ (`1\|2`) | Federation target |
+| `--naming-convention <CONV>`  | ✓        | ✓      | `PRESERVE` or `GRAPHQL_IDIOMATIC`                |
+| `--id-strategy <STRATEGY>`    | ✓        | ✓      | `NONE`, `COMMON_PATTERNS`, `ALL_STRINGS`         |
+| `--output-format <FMT>`       | ✓        | ✓      | `SDL`, `SDL_WITH_FEDERATION_METADATA`, `AST_JSON` |
+| `--fail-on-warning`           | ✓        | ✓      | Exit non-zero on warnings                        |
+| `--no-validate`               | —        | ✓      | Skip schema validation (`jxql` only)             |
+
+Node CLI extras: `--include-federation-directives`, `--include-schema-link`,
+`--directive-filter <ALL|VIEWER_FRIENDLY|EXCLUDE_DRAFT>`,
+`--exclude-type <NAME>` (repeatable), `--exclude-pattern <REGEX>`
+(repeatable), and `-t, --types <path>` to generate TypeScript types from the
+resulting SDL. `jxql` extras: `--exclude-types`, `--exclude-patterns`, and
+`--exclude-type-suffixes` (comma-separated lists), plus the legacy
+`--infer-ids` flag.
+
+## Validation and migration tools
+
+The `@json-schema-x-graphql/cli` package also provides helper binaries:
 
 ```bash
-# JSON Schema → GraphQL SDL
-npx @json-schema-x-graphql/core convert schema.json
+# Validate JSON Schema files or GraphQL SDL (recursive with -r)
+jxql-validate json-schema schema.json
+jxql-validate graphql schema.graphql
+jxql-validate json-schema ./schemas --recursive
 
-# Specify output file
-npx @json-schema-x-graphql/core convert schema.json -o schema.graphql
-
-# Pipe via stdin
-cat schema.json | npx @json-schema-x-graphql/core convert -
-
-# GraphQL SDL → JSON Schema (reverse)
-npx @json-schema-x-graphql/core convert schema.graphql --reverse
-
-# Enable Federation v2 output
-npx @json-schema-x-graphql/core convert schema.json --federation
+# Migrate the deprecated nested x-graphql-federation object format
+# to the flat x-graphql-federation-* keys
+jxql-migrate --input schema.json --output schema.v2.json
 ```
 
-### `validate`
-
-Validate a JSON Schema or GraphQL SDL file.
-
-```bash
-npx @json-schema-x-graphql/core validate schema.json
-npx @json-schema-x-graphql/core validate schema.graphql
-```
-
-### `help`
+The `@json-schema-x-graphql/core` package provides `validate-x-graphql`,
+which checks `x-graphql-*` extension usage in JSON Schema files:
 
 ```bash
-npx @json-schema-x-graphql/core --help
-npx @json-schema-x-graphql/core convert --help
+npx -p @json-schema-x-graphql/core validate-x-graphql schema.json --fail-on-warning
 ```
 
 ## Global install
 
 ```bash
-npm install -g @json-schema-x-graphql/core
-json-schema-x-graphql convert schema.json
+# Node CLI (provides json-schema-x-graphql, jxql-validate, jxql-migrate)
+npm install -g @json-schema-x-graphql/cli
+json-schema-x-graphql --input schema.json
+
+# Rust CLI (provides jxql)
+cargo install json-schema-x-graphql --features cli
+jxql --input schema.json
 ```
+
+Prebuilt `jxql` binaries are attached to every
+[GitHub release](https://github.com/json-schema-x-graphql/json-schema-x-graphql/releases/latest).

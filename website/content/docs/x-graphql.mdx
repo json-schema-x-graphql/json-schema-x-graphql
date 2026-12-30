@@ -8,14 +8,14 @@ JSON Schema supports arbitrary extension keywords prefixed with `x-`. This libra
 
 ## Supported extensions
 
-| Extension key           | Purpose                                                   | Example                                                          |
-| ----------------------- | --------------------------------------------------------- | ---------------------------------------------------------------- |
-| `x-graphql-type`        | Override the inferred GraphQL scalar                      | `"x-graphql-type": "ID"`                                         |
-| `x-graphql-directives`  | Attach arbitrary GraphQL directives                       | `"x-graphql-directives": ["@deprecated(reason: \"use newId\")"]` |
-| `x-graphql-federation`  | Federation v2 directives for the field or type            | `"x-graphql-federation": { "key": "id" }`                        |
-| `x-graphql-description` | Override the description in GraphQL SDL                   | `"x-graphql-description": "Primary key"`                         |
-| `x-graphql-nullable`    | Force a field to be nullable even if listed in `required` | `"x-graphql-nullable": true`                                     |
-| `x-graphql-skip`        | Exclude a property from the generated SDL                 | `"x-graphql-skip": true`                                         |
+| Extension key                       | Purpose                                                   | Example                                                          |
+| ----------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------- |
+| `x-graphql-type`                    | Override the inferred GraphQL scalar                      | `"x-graphql-type": "ID"`                                         |
+| `x-graphql-directives`              | Attach arbitrary GraphQL directives                       | `"x-graphql-directives": ["@deprecated(reason: \"use newId\")"]` |
+| `x-graphql-federation-keys`         | Federation v2 directives for the field or type (part of the `x-graphql-federation-*` family) | `"x-graphql-federation-keys": ["id"]`                            |
+| `x-graphql-description`             | Override the description in GraphQL SDL                   | `"x-graphql-description": "Primary key"`                         |
+| `x-graphql-nullable`                | Force a field to be nullable even if listed in `required` | `"x-graphql-nullable": true`                                     |
+| `x-graphql-skip`                    | Exclude a property from the generated SDL                 | `"x-graphql-skip": true`                                         |
 
 ## Example
 
@@ -24,11 +24,11 @@ JSON Schema supports arbitrary extension keywords prefixed with `x-`. This libra
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "User",
   "type": "object",
+  "x-graphql-federation-keys": ["id"],
   "properties": {
     "id": {
       "type": "string",
-      "x-graphql-type": "ID",
-      "x-graphql-federation": { "key": true }
+      "x-graphql-type": "ID"
     },
     "legacyRef": {
       "type": "string",
@@ -49,8 +49,11 @@ Produces:
 ```graphql
 type User @key(fields: "id") {
   id: ID!
-  createdAt: String @deprecated(reason: "use createdAtIso")
+  createdAt: DateTime @deprecated(reason: "use createdAtIso")
 }
+
+# Implied Scalars
+scalar DateTime
 ```
 
 ## Round-trip guarantee
