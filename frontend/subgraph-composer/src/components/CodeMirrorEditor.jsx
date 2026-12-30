@@ -4,8 +4,9 @@ import React, {
   useImperativeHandle,
   forwardRef,
 } from "react";
-import { JSONEditor } from "vanilla-jsoneditor";
+import { createJSONEditor } from "vanilla-jsoneditor";
 import "vanilla-jsoneditor/themes/jse-theme-dark.css";
+import "./CodeMirrorEditor.css";
 
 const CodeMirrorEditor = forwardRef(function CodeMirrorEditor(
   { value, onChange },
@@ -17,7 +18,9 @@ const CodeMirrorEditor = forwardRef(function CodeMirrorEditor(
   useEffect(() => {
     if (!containerRef.current) return;
 
-    editorRef.current = new JSONEditor({
+    // createJSONEditor is the supported v3 API (the `new JSONEditor(...)`
+    // constructor is deprecated and logs a warning).
+    editorRef.current = createJSONEditor({
       target: containerRef.current,
       props: {
         content: { text: value || "" },
@@ -80,19 +83,12 @@ const CodeMirrorEditor = forwardRef(function CodeMirrorEditor(
     },
   }));
 
-  // Render with jse-theme-dark to automatically use dark mode styling
-  // And custom overrides to transparent background
+  // The wrapper carries `jse-theme-dark` (base variable definitions from
+  // vanilla-jsoneditor) plus `ds-json-editor`, whose stylesheet overrides
+  // every --jse-* variable with Figtree design tokens so the editor
+  // follows the active app theme.
   return (
-    <div
-      className="jse-theme-dark custom-json-editor"
-      ref={containerRef}
-      style={{
-        width: "100%",
-        height: "100%",
-        display: "flex",
-        flexDirection: "column",
-      }}
-    />
+    <div className="jse-theme-dark ds-json-editor" ref={containerRef} />
   );
 });
 

@@ -1,6 +1,14 @@
 import React from "react";
 import { getTemplateNames, getTemplate } from "../lib/templates";
 import "./SchemaManager.css";
+import {
+  Button,
+  IconButton,
+  Badge,
+  Switch,
+  Icon,
+  EmptyState,
+} from "./ui/index.js";
 
 export default function SchemaManager({
   schemas,
@@ -38,40 +46,51 @@ export default function SchemaManager({
     setShowTemplates(false);
   };
 
+  const atCapacity = schemas.length >= 10;
+
   return (
     <div className="schema-manager">
       <div className="manager-header">
-        <h3>Schemas ({schemas.length}/10)</h3>
-        <div className="manager-buttons">
-          <button
+        <div className="manager-header__title">
+          <h3>Schemas</h3>
+          <Badge tone={atCapacity ? "warning" : "neutral"}>
+            {schemas.length}/10
+          </Badge>
+        </div>
+        <div className="manager-header__actions">
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<Icon name="layers" size={13} />}
             onClick={() => setShowTemplates(!showTemplates)}
-            disabled={schemas.length >= 10 || isLoading}
-            className="btn btn-secondary btn-small"
+            disabled={atCapacity || isLoading}
             title="Use a template to add a schema"
           >
-            📋 Template
-          </button>
-          <button
+            Template
+          </Button>
+          <Button
+            size="sm"
+            variant="primary"
+            icon={<Icon name="plus" size={13} />}
             onClick={onAdd}
-            disabled={schemas.length >= 10 || isLoading}
-            className="btn btn-primary btn-small"
+            disabled={atCapacity || isLoading}
             title="Add blank schema"
           >
-            ➕ Add
-          </button>
+            Add
+          </Button>
         </div>
       </div>
 
       {showTemplates && (
         <div className="templates-panel">
           <div className="templates-header">
-            <h4>Select a Template</h4>
-            <button
+            <h4>Select a template</h4>
+            <IconButton
+              icon={<Icon name="x" size={14} />}
+              label="Close templates"
+              size="sm"
               onClick={() => setShowTemplates(false)}
-              className="btn-close"
-            >
-              ✕
-            </button>
+            />
           </div>
           <div className="templates-grid">
             {getTemplateNames().map((template) => (
@@ -79,12 +98,17 @@ export default function SchemaManager({
                 key={template.key}
                 onClick={() => handleSelectTemplate(template.key)}
                 className="template-card"
-                disabled={schemas.length >= 10}
+                disabled={atCapacity}
               >
-                <div className="template-name">{template.name}</div>
-                <div className="template-description">
-                  {template.description}
-                </div>
+                <span className="template-card__icon">
+                  <Icon name="file-text" size={15} />
+                </span>
+                <span className="template-card__body">
+                  <span className="template-name">{template.name}</span>
+                  <span className="template-description">
+                    {template.description}
+                  </span>
+                </span>
               </button>
             ))}
           </div>
@@ -93,50 +117,52 @@ export default function SchemaManager({
 
       <div className="schemas-list">
         {schemas.length === 0 ? (
-          <div className="empty-message">
-            <p>No schemas yet</p>
-            <p className="hint">Click Add to create one</p>
-          </div>
+          <EmptyState
+            icon="layers"
+            title="No schemas yet"
+            hint="Click Add to create one, or start from a template."
+          />
         ) : (
           schemas.map((schema) => (
             <div
               key={schema.id}
               className={`schema-item ${activeSchemaId === schema.id ? "active" : ""}`}
               onClick={() => onSelect(schema.id)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onSelect(schema.id);
+                }
+              }}
             >
-              <div className="schema-item-content">
-                <div className="schema-toggle-wrapper">
-                  <input
-                    type="checkbox"
-                    checked={schema.enabled ?? true}
-                    onChange={(e) => {
-                      e.stopPropagation();
-                      onToggleSchema(schema.id);
-                    }}
-                    className="schema-toggle"
-                    title="Enable/disable schema for composition"
-                  />
-                </div>
-                {renamingId === schema.id ? (
-                  <input
-                    autoFocus
-                    type="text"
-                    value={renamingValue}
-                    onChange={(e) => setRenamingValue(e.target.value)}
-                    onBlur={handleRenameSave}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") handleRenameSave();
-                      if (e.key === "Escape") setRenamingId(null);
-                    }}
-                    className="schema-name-input"
-                    onClick={(e) => e.stopPropagation()}
-                  />
-                ) : (
-                  <div className="schema-name" title={schema.name}>
-                    {schema.name}
-                  </div>
-                )}
-                <div className="schema-meta">
+              <span className="schema-item-content">
+                <Switch
+                  checked={schema.enabled ?? true}
+                  onChange={() => onToggleSchema(schema.id)}
+                  inputClassName="schema-toggle"
+                />
+                <span className="schema-item__info">
+                  {renamingId === schema.id ? (
+                    <input
+                      autoFocus
+                      type="text"
+                      value={renamingValue}
+                      onChange={(e) => setRenamingValue(e.target.value)}
+                      onBlur={handleRenameSave}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") handleRenameSave();
+                        if (e.key === "Escape") setRenamingId(null);
+                      }}
+                      className="schema-name-input"
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                  ) : (
+                    <span className="schema-name" title={schema.name}>
+                      {schema.name}
+                    </span>
+                  )}
                   {schema.lastModified && (
                     <span className="schema-time">
                       {new Date(schema.lastModified).toLocaleTimeString(
@@ -148,31 +174,30 @@ export default function SchemaManager({
                       )}
                     </span>
                   )}
-                </div>
-              </div>
+                </span>
+              </span>
 
-              <div className="schema-actions">
-                <button
+              <span className="schema-actions">
+                <IconButton
+                  icon={<Icon name="edit" size={13} />}
+                  label="Rename"
+                  size="sm"
                   onClick={(e) => {
                     e.stopPropagation();
                     handleRenameStart(schema);
                   }}
-                  className="btn-icon"
-                  title="Rename"
-                >
-                  ✏️
-                </button>
-                <button
+                />
+                <IconButton
+                  icon={<Icon name="trash" size={13} />}
+                  label="Delete"
+                  size="sm"
+                  variant="danger"
                   onClick={(e) => {
                     e.stopPropagation();
                     onRemove(schema.id);
                   }}
-                  className="btn-icon btn-danger"
-                  title="Delete"
-                >
-                  🗑️
-                </button>
-              </div>
+                />
+              </span>
             </div>
           ))
         )}
@@ -180,9 +205,14 @@ export default function SchemaManager({
 
       {schemas.length > 0 && (
         <div className="manager-footer">
-          <button onClick={onClear} className="btn btn-secondary btn-small">
-            Clear All
-          </button>
+          <Button
+            size="sm"
+            variant="tertiary"
+            icon={<Icon name="trash" size={13} />}
+            onClick={onClear}
+          >
+            Clear all
+          </Button>
         </div>
       )}
     </div>

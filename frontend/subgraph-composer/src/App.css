@@ -1,556 +1,384 @@
-/* Global App Styles */
-
-:root {
-  --color-primary: #6366f1;
-  --color-primary-dark: #4f46e5;
-  --color-danger: #ef4444;
-  --color-success: #10b981;
-  --color-warning: #f59e0b;
-  --color-text: #1f2937;
-  --color-text-light: #6b7280;
-  --color-border: #d1d5db;
-  --color-bg: #f9fafb;
-  --color-bg-secondary: #f3f4f6;
-  --color-bg-overlay: rgba(0, 0, 0, 0.5);
-
-  --spacing-xs: 0.25rem;
-  --spacing-sm: 0.5rem;
-  --spacing-md: 1rem;
-  --spacing-lg: 1.5rem;
-  --spacing-xl: 2rem;
-
-  --radius-sm: 0.375rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.75rem;
-
-  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
-}
-
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
-
-body {
-  font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto", "Oxygen", "Ubuntu",
-    "Cantarell", "Fira Sans", "Droid Sans", "Helvetica Neue", sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  color: var(--color-text);
-  background-color: var(--color-bg);
-}
-
-code,
-pre {
-  font-family:
-    "SFMono-Regular", "Consolas", "Liberation Mono", "Menlo", monospace;
-  font-size: 0.875rem;
-}
-
-/* App Container Layout */
+/* ============================================================
+   App shell — "Figtree" design system.
+   Header, three-pane workspace, footer. Consumes tokens.css.
+   ============================================================ */
 
 .app-container {
   display: flex;
   flex-direction: column;
   width: 100%;
   height: 100vh;
-  background-color: var(--color-bg);
+  background: var(--color-background-body);
+  color: var(--color-text-primary);
 }
 
+/* ---------- Header ---------- */
 .app-header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: var(--spacing-lg);
-  border-bottom: 1px solid var(--color-border);
-  background-color: white;
-  box-shadow: var(--shadow-sm);
+  gap: var(--space-4);
+  height: 60px;
   flex-shrink: 0;
+  padding: 0 var(--space-5);
+  background: var(--color-background-card);
+  border-bottom: var(--border-width) solid var(--color-border);
 }
 
-.header-content h1 {
-  font-size: 1.875rem;
-  font-weight: 700;
-  margin-bottom: var(--spacing-xs);
-  color: var(--color-text);
-}
-
-.header-content p {
-  font-size: 0.875rem;
-  color: var(--color-text-light);
-}
-
-.header-stats {
+.app-brand {
   display: flex;
-  gap: var(--spacing-lg);
-  font-size: 0.875rem;
-  color: var(--color-text-light);
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
 }
 
-.header-stats span {
-  padding: var(--spacing-sm) var(--spacing-md);
-  background-color: var(--color-bg-secondary);
-  border-radius: var(--radius-md);
-}
-
-.app-main {
+.app-brand__mark {
   display: flex;
-  flex: 1;
-  overflow: hidden;
-  gap: 0;
-  padding: 0;
-  min-height: 0;
-  /* SplitPane uses position:absolute internally — position:relative contains it
-     to this element's bounds so it doesn't escape to the viewport height and
-     clip the Statistics section. */
-  position: relative;
-}
-
-.sidebar {
-  width: 300px;
-  min-width: 250px;
-  max-width: 400px;
-  flex-shrink: 0;
-  flex-grow: 1;
-  overflow-y: auto;
-  background-color: white;
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-sm);
-  border: 1px solid var(--color-border);
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.editor-section {
-  flex: 1;
-  min-width: 400px;
-  background-color: white;
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-sm);
-  border: 1px solid var(--color-border);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.editor-and-directives {
-  flex: 1;
-  min-width: 400px;
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  overflow: hidden;
-  height: 100%;
-}
-
-.directives-panel {
-  flex: 0.5;
-  min-height: 200px;
-  background-color: white;
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-sm);
-  border: 1px solid var(--color-border);
-  overflow-y: auto;
-}
-
-.preview-section {
-  width: 350px;
-  min-width: 300px;
-  max-width: 100vw;
-  flex-shrink: 0;
-  background-color: white;
-  /* Remove border, border-radius, and box-shadow for flush look */
-  border: none;
-  border-radius: 0;
-  box-shadow: none;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.app-footer {
-  padding: var(--spacing-md);
-  text-align: center;
-  font-size: 0.75rem;
-  color: var(--color-text-light);
-  border-top: 1px solid var(--color-border);
-  background-color: white;
-}
-
-/* Empty State */
-
-.empty-state {
-  display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  height: 100%;
-  gap: var(--spacing-lg);
-  color: var(--color-text-light);
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(
+    135deg,
+    var(--color-accent) 0%,
+    var(--color-accent-hover) 100%
+  );
+  color: var(--color-on-accent);
+  box-shadow: var(--shadow-sm);
 }
 
-.empty-state p {
-  font-size: 1rem;
+.app-brand__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
 }
 
-/* Buttons */
-
-.btn {
-  padding: var(--spacing-sm) var(--spacing-md);
-  border: none;
-  border-radius: var(--radius-md);
-  font-size: 0.875rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-sm);
+.app-brand__title {
+  font-size: var(--text-md);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: -0.015em;
+  color: var(--color-text-primary);
   white-space: nowrap;
 }
 
-.btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+.app-brand__subtitle {
+  font-size: var(--text-xs);
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.btn-primary {
-  background-color: var(--color-primary);
-  color: white;
+.app-header__spacer {
+  flex: 1;
 }
 
-.btn-primary:hover:not(:disabled) {
-  background-color: var(--color-primary-dark);
-  box-shadow: var(--shadow-md);
-}
-
-.btn-secondary {
-  background-color: var(--color-bg-secondary);
-  color: var(--color-text);
-  border: 1px solid var(--color-border);
-}
-
-.btn-secondary:hover:not(:disabled) {
-  background-color: var(--color-bg);
-  border-color: var(--color-text-light);
-}
-
-.btn-danger {
-  background-color: var(--color-danger);
-  color: white;
-}
-
-.btn-danger:hover:not(:disabled) {
-  background-color: #dc2626;
-  box-shadow: var(--shadow-md);
-}
-
-.btn-small {
-  padding: var(--spacing-xs) var(--spacing-sm);
-  font-size: 0.75rem;
-}
-
-/* Scrollbar Styling */
-
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-::-webkit-scrollbar-track {
-  background: var(--color-bg);
-}
-
-::-webkit-scrollbar-thumb {
-  background: var(--color-border);
-  border-radius: 4px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: var(--color-text-light);
-}
-
-/* Responsive Design */
-
-@media (max-width: 1400px) {
-  .app-main {
-    flex-wrap: wrap;
-  }
-
-  .sidebar {
-    width: 100%;
-    max-width: none;
-    order: 1;
-    height: 200px;
-  }
-
-  .editor-section {
-    width: 100%;
-    order: 2;
-    flex: none;
-    height: 400px;
-  }
-
-  .preview-section {
-    width: 100%;
-    order: 3;
-    flex: none;
-    height: 300px;
-  }
-}
-
-@media (max-width: 768px) {
-  .app-header {
-    flex-direction: column;
-    gap: var(--spacing-md);
-    align-items: flex-start;
-  }
-
-  .header-stats {
-    flex-direction: column;
-    width: 100%;
-  }
-
-  .app-main {
-    flex-direction: column;
-    gap: var(--spacing-sm);
-    padding: var(--spacing-sm);
-  }
-
-  .sidebar,
-  .editor-section,
-  .editor-and-directives,
-  .preview-section {
-    width: 100%;
-    max-width: none;
-    min-width: 0;
-    height: auto;
-    min-height: 300px;
-  }
-}
-/* Header Actions */
-.header-actions {
-  display: flex;
-  gap: var(--spacing-sm);
-  align-items: center;
-}
-
-.btn-icon-lg {
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.2);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  color: white;
-  font-size: 20px;
-  cursor: pointer;
-  transition: all 0.2s ease;
+.app-header__stats {
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: var(--space-2);
 }
 
-.btn-icon-lg:hover {
-  background: rgba(255, 255, 255, 0.3);
-  border-color: rgba(255, 255, 255, 0.5);
-  transform: scale(1.05);
-}
-
-/* Settings Modal Overlay */
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
+.app-header__actions {
   display: flex;
   align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  padding: 20px;
-  animation: fadeIn 0.2s ease;
+  gap: var(--space-2);
 }
 
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
+/* ---------- Main workspace ---------- */
+.app-main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-3);
+  gap: 0;
+  position: relative;
 }
 
-.modal-content {
-  width: 100%;
-  max-width: 700px;
-  max-height: 90vh;
-  animation: slideUp 0.3s ease;
+/* Panes are cards floating on the warm body background. */
+.sidebar,
+.editor-column,
+.preview-column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--color-background-card);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
 }
 
-@keyframes slideUp {
-  from {
-    transform: translateY(20px);
-    opacity: 0;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 1;
-  }
-}
-
-/* Utility Classes */
-.color-primary-light {
-  --color-primary-light: #e0e7ff;
-}
-
-.color-text-secondary {
-  --color-text-secondary: #9ca3af;
-}
-
-.resizer-col {
-  width: 6px;
-  cursor: col-resize;
-  background: #f3f4f6;
-  transition: background 0.15s ease;
+.sidebar {
   flex-shrink: 0;
+  z-index: var(--z-raised);
+}
+
+.editor-column {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: var(--space-3);
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+/* Card surfaces stacked inside the editor column. */
+.editor-surface,
+.directives-surface {
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  background: var(--color-background-card);
+  overflow: hidden;
+}
+
+.editor-surface {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.directives-surface {
+  flex: 0 0 auto;
+  max-height: 45%;
+  display: flex;
+  flex-direction: column;
+}
+
+.preview-column {
+  flex: 1;
+}
+
+/* ---------- Resizers ---------- */
+.resizer-col {
+  width: 12px;
+  flex-shrink: 0;
+  cursor: col-resize;
+  position: relative;
+  z-index: var(--z-raised);
+}
+
+.resizer-col::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 4px;
+  height: 40px;
+  border-radius: var(--radius-full);
+  background: var(--color-border-strong);
+  opacity: 0;
+  transition:
+    opacity var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
+}
+
+.resizer-col:hover::after,
+.resizer-col:active::after {
+  opacity: 1;
+  background: var(--color-accent);
+}
+
+/* ---------- Directives panel ---------- */
+.directives-panel {
+  display: flex;
+  flex-direction: column;
   height: 100%;
-  z-index: 10;
+  min-height: 0;
+  overflow: hidden;
 }
 
-.resizer-col:hover,
-.resizer-col:active {
-  background: var(--color-primary);
+/* ---------- Preview column header (tabs) ---------- */
+.preview-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3) 0;
+  flex-shrink: 0;
 }
 
-/* Tabs Navigation */
+.preview-toolbar .ds-tabs {
+  border-bottom: none;
+}
+
+.preview-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ---------- Generation error banner ---------- */
+.generation-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: var(--space-3) var(--space-3) 0;
+  padding: var(--space-3);
+  background: var(--color-danger-muted);
+  border: var(--border-width) solid var(--color-danger);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-primary);
+  flex-shrink: 0;
+}
+
+.generation-banner__icon {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--color-danger);
+  margin-top: 1px;
+}
+
+.generation-banner__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.generation-banner__body strong {
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.generation-banner__list {
+  margin: 0;
+  padding: 0 0 0 var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.generation-banner__list code {
+  font-size: var(--text-2xs);
+  background: var(--color-background-card);
+  border: var(--border-width) solid var(--color-border);
+  padding: 0 4px;
+  border-radius: var(--radius-xs);
+}
+
+/* ---------- Footer ---------- */
+.app-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+  padding: var(--space-2) var(--space-5);
+  font-size: var(--text-xs);
+  color: var(--color-text-tertiary);
+  border-top: var(--border-width) solid var(--color-border);
+  background: var(--color-background-card);
+}
+
+.app-footer code {
+  font-size: var(--text-2xs);
+  background: var(--color-accent-muted);
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+}
+
+/* ---------- Mobile ---------- */
 .mobile-tabs {
   display: flex;
-  width: 100%;
-  background: var(--color-bg-secondary);
-  border-bottom: 1px solid var(--color-border);
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-background-card);
+  border-bottom: var(--border-width) solid var(--color-border);
   flex-shrink: 0;
 }
 
-.tab-btn {
+.mobile-tab {
   flex: 1;
-  padding: var(--spacing-sm) var(--spacing-md);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: 34px;
   border: none;
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--color-text);
-  font-size: 0.875rem;
-  font-weight: 500;
+  color: var(--color-text-secondary);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-medium);
   cursor: pointer;
-  border-bottom: 2px solid transparent;
-  transition: all 0.2s ease;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
 
-.tab-btn.active {
-  background: var(--color-bg);
-  border-bottom: 2px solid var(--color-primary);
-  color: var(--color-primary);
-  font-weight: 600;
+.mobile-tab:hover {
+  background: var(--color-overlay-hover);
+  color: var(--color-text-primary);
 }
 
-.desktop-tab {
-  flex: 0 1 auto;
+.mobile-tab.active {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: var(--font-weight-semibold);
+}
+
+.mobile-tab:focus-visible {
+  outline: var(--focus-width) solid var(--color-brand);
+  outline-offset: 1px;
 }
 
 .mobile-hidden {
   display: none !important;
 }
 
-/* Dark Mode Support (Nextra compatible) */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-text: #ffffff;
-    --color-text-light: #9ca3af;
-    --color-border: rgba(255, 255, 255, 0.1);
-    --color-bg: transparent;
-    --color-bg-secondary: rgba(0, 0, 0, 0.2);
-    --color-bg-overlay: rgba(0, 0, 0, 0.7);
+/* ---------- Settings modal ---------- */
+/* Let SettingsPanel own its scroll layout inside the modal body. */
+.settings-modal .ds-modal__body {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (max-width: 768px) {
+  .app-header {
+    height: auto;
+    flex-wrap: wrap;
+    padding: var(--space-3) var(--space-4);
+    gap: var(--space-3);
   }
 
-  body {
-    background-color: #111111;
+  .app-header__stats {
+    order: 3;
+    width: 100%;
   }
 
-  .app-container {
-    background-color: transparent;
+  .app-main {
+    flex-direction: column;
+    padding: var(--space-2);
   }
 
-  .app-header,
-  .app-footer,
   .sidebar,
-  .editor-section,
-  .directives-panel,
-  .preview-section {
-    background-color: transparent;
+  .editor-column,
+  .preview-column {
+    width: 100% !important;
+    flex: 1;
+    min-height: 0;
   }
 
   .resizer-col {
-    background: rgba(255, 255, 255, 0.1);
+    display: none;
   }
-
-  /* Make sure buttons stand out */
-  .btn-icon-lg {
-    background: rgba(255, 255, 255, 0.1);
-    color: var(--color-text);
-  }
-
-  .tab-btn {
-    color: var(--color-text);
-  }
-}
-
-:root.dark,
-.dark {
-  --color-text: #ffffff;
-  --color-text-light: #9ca3af;
-  --color-border: rgba(255, 255, 255, 0.1);
-  --color-bg: transparent;
-  --color-bg-secondary: rgba(0, 0, 0, 0.2);
-  --color-bg-overlay: rgba(0, 0, 0, 0.7);
-}
-
-.dark .app-container,
-.dark .app-header,
-.dark .app-footer,
-.dark .sidebar,
-.dark .editor-section,
-.dark .directives-panel,
-.dark .preview-section {
-  background-color: transparent;
-}
-
-.dark .resizer-col {
-  background: rgba(255, 255, 255, 0.1);
-}
-
-.dark .btn-icon-lg {
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--color-text);
-}
-
-.dark .tab-btn {
-  color: var(--color-text);
-}
-
-/* Make JSON Editor Transparent to blend into Nextra */
-.custom-json-editor {
-  --jse-background-color: transparent;
-  --jse-panel-background: transparent;
-  --jse-main-background: transparent;
-  --jse-contents-background-color: transparent;
-}
-.custom-json-editor .jse-main,
-.custom-json-editor .jse-contents {
-  background-color: transparent !important;
 }

@@ -1,195 +1,211 @@
+/* ============================================================
+   ERDiagramPanel — interactive federation ER diagram.
+   ReactFlow internals are themed entirely through --xy-* custom
+   properties mapped to Figtree design tokens, so the canvas
+   follows the app scheme automatically.
+   ============================================================ */
+
 .er-diagram-panel {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: transparent;
-  border-radius: var(--radius-lg, 12px);
-  box-shadow:
-    0 8px 32px rgba(0, 0, 0, 0.4),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  min-height: 0;
   overflow: hidden;
-  font-family:
-    "Inter",
-    -apple-system,
-    sans-serif;
+  font-family: var(--font-sans);
 }
 
+/* ---------- Toolbar ---------- */
 .er-diagram-toolbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0.75rem 1.25rem;
-  background: rgba(18, 20, 31, 0.8);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-background-subtle);
+  border-bottom: var(--border-width) solid var(--color-border);
   flex-shrink: 0;
-  gap: 1rem;
-  z-index: 10;
+  flex-wrap: wrap;
 }
 
-.er-diagram-toggle-group {
+.er-diagram-toolbar__group {
   display: flex;
-  gap: 0;
-  border-radius: 6px;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(0, 0, 0, 0.2);
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
 }
 
-.er-diagram-toggle-btn {
-  padding: 0.4rem 1.2rem;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  font-size: 0.85rem;
-  color: rgba(255, 255, 255, 0.6);
-  font-weight: 500;
-  transition: all 0.2s ease;
+.er-diagram-toolbar__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
-.er-diagram-toggle-btn:hover {
-  background: rgba(255, 255, 255, 0.05);
-  color: rgba(255, 255, 255, 0.9);
-}
-
-.er-diagram-toggle-btn.active {
-  background: linear-gradient(135deg, #6366f1, #4f46e5);
-  color: white;
-  font-weight: 600;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
-}
-
-.er-diagram-export-btn {
-  padding: 0.4rem 1.2rem;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  background: rgba(255, 255, 255, 0.03);
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 0.85rem;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.9);
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.er-diagram-export-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(255, 255, 255, 0.3);
-  transform: translateY(-1px);
-}
-
+/* ---------- Viewport / ReactFlow canvas ---------- */
 .er-diagram-viewport {
   flex: 1;
   min-height: 0;
   position: relative;
   overflow: hidden;
-  /* Dark mode React Flow overrides */
-  --xy-edge-stroke: rgba(255, 255, 255, 0.2);
-  --xy-edge-stroke-selected: #6366f1;
-  --xy-connectionline-stroke: #818cf8;
-  --xy-background-color: transparent;
-  --xy-background-pattern-color: rgba(255, 255, 255, 0.08);
+  background: var(--color-background-code);
+
+  /* ReactFlow theme mapping */
+  --xy-background-color: var(--color-background-code);
+  --xy-background-pattern-color: var(--color-border-strong);
+  --xy-edge-stroke: var(--color-text-tertiary);
+  --xy-edge-stroke-selected: var(--color-brand);
+  --xy-edge-stroke-width: 1.5;
+  --xy-edge-label-background-color: var(--color-background-card);
+  --xy-edge-label-color: var(--color-text-secondary);
+  --xy-connectionline-stroke: var(--color-brand);
+  --xy-node-color: var(--color-text-primary);
+  --xy-node-background-color: var(--color-background-card);
+  --xy-node-border: 1px solid var(--color-border);
+  --xy-node-border-radius: 12px;
+  --xy-node-boxshadow-hover: 0 8px 24px -6px rgb(26 22 16 / 0.18);
+  --xy-node-boxshadow-selected: 0 0 0 2px var(--color-brand);
+  --xy-handle-background-color: var(--color-background-card);
+  --xy-handle-border-color: var(--color-border-strong);
+  --xy-selection-background-color: var(--color-brand-muted);
+  --xy-selection-border: 1px dashed var(--color-brand);
+  --xy-minimap-background-color: var(--color-background-card);
+  --xy-minimap-mask-background-color: var(--color-overlay);
+  --xy-attribution-background-color: var(--color-background-card);
+
+  /* Controls */
+  --xy-controls-button-background-color: var(--color-background-card);
+  --xy-controls-button-background-color-hover: var(--color-background-hover);
+  --xy-controls-button-color: var(--color-text-primary);
+  --xy-controls-button-color-hover: var(--color-text-primary);
+  --xy-controls-button-border-color: var(--color-border);
+  --xy-controls-box-shadow: 0 2px 8px rgb(26 22 16 / 0.12);
 }
 
+.er-diagram-viewport .react-flow__controls-button {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.er-diagram-viewport .react-flow__controls-button:last-child {
+  border-bottom: none;
+}
+
+.er-diagram-viewport .react-flow__attribution {
+  background: var(--xy-attribution-background-color);
+  color: var(--color-text-tertiary);
+  font-family: var(--font-sans);
+}
+
+.er-diagram-viewport .react-flow__attribution a {
+  color: var(--color-text-secondary);
+}
+
+/* ---------- Empty state ---------- */
 .er-diagram-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
-  color: rgba(255, 255, 255, 0.4);
-  font-size: 0.95rem;
-  gap: 1rem;
+  background: var(--color-background-code);
 }
 
+/* ---------- Mermaid view ---------- */
 .er-diagram-mermaid {
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: 1rem;
-  gap: 1rem;
+  min-height: 0;
+  padding: var(--space-4);
+  gap: var(--space-3);
+  overflow: hidden;
+  background: var(--color-background-code);
+}
+
+.mermaid-rendered-container {
+  flex: 1;
+  min-height: 0;
   overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-background-card);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+}
+
+.mermaid-rendered-container svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.mermaid-rendering {
+  color: var(--color-text-tertiary);
+  font-size: var(--text-sm);
+}
+
+.er-diagram-mermaid-code-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
 }
 
 .er-diagram-mermaid-code {
   flex: 1;
-  background: #0f1322;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 8px;
-  padding: 1.2rem;
-  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
-  font-size: 0.85rem;
-  line-height: 1.6;
-  color: #a5b4fc;
+  min-height: 0;
+  background: var(--color-background-card);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+  color: var(--color-code-text);
   overflow: auto;
   white-space: pre;
   margin: 0;
-  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.5);
 }
 
 .er-diagram-copy-btn {
   align-self: flex-start;
-  padding: 0.5rem 1rem;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 0.85rem;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.9);
-  transition: all 0.2s ease;
 }
 
-.er-diagram-copy-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  transform: translateY(-1px);
-}
-
+/* ---------- Swimlane legend ---------- */
 .er-swimlanes-legend {
   position: absolute;
-  top: 1rem;
-  right: 1rem;
+  top: var(--space-4);
+  right: var(--space-4);
   z-index: 10;
-  background: rgba(18, 20, 31, 0.7);
+  background: var(--color-background-popover);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
-  padding: 0.8rem;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
-  font-size: 0.8rem;
+  gap: var(--space-2);
+  box-shadow: var(--shadow-lg);
+  font-size: var(--text-xs);
   pointer-events: none;
 }
 
 .er-swimlanes-item {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-2);
   pointer-events: auto;
 }
 
 .er-swimlanes-dot {
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
   display: inline-block;
   flex-shrink: 0;
-  box-shadow: 0 0 8px currentColor;
 }
 
 .er-swimlanes-name {
-  color: rgba(255, 255, 255, 0.9);
+  color: var(--color-text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 140px;
-  font-weight: 500;
-}
-
-.mermaid-rendered-container {
-  background: transparent !important;
+  font-weight: var(--font-weight-medium);
 }

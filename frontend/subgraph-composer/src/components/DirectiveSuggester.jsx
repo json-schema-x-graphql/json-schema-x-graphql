@@ -7,6 +7,20 @@
 
 import React, { useState, useMemo } from "react";
 import "./DirectiveSuggester.css";
+import {
+  Button,
+  IconButton,
+  Badge,
+  Select,
+  EmptyState,
+  Icon,
+} from "./ui/index.js";
+
+const SEVERITY_TONE = {
+  error: "danger",
+  warning: "warning",
+  info: "info",
+};
 
 export function DirectiveSuggester({
   suggestions = [],
@@ -21,6 +35,7 @@ export function DirectiveSuggester({
   );
   const [filterType, setFilterType] = useState("all");
   const [filterSeverity, setFilterSeverity] = useState("all");
+  const [copied, setCopied] = useState(false);
 
   // Filter suggestions
   const filteredSuggestions = useMemo(() => {
@@ -94,14 +109,12 @@ export function DirectiveSuggester({
 
   if (suggestions.length === 0) {
     return (
-      <div className="directive-suggester empty-state">
-        <div className="empty-message">
-          <span className="icon">✓</span>
-          <p>No directive suggestions at this time</p>
-          <p className="hint">
-            Compose multiple schemas to generate federation directives
-          </p>
-        </div>
+      <div className="directive-suggester">
+        <EmptyState
+          icon="check-circle"
+          title="No directive suggestions at this time"
+          hint="Compose multiple schemas to generate federation directives"
+        />
       </div>
     );
   }
@@ -109,77 +122,95 @@ export function DirectiveSuggester({
   const selectedCount = selectedSuggestions.size;
   const totalCount = filteredSuggestions.length;
 
+  const handleCopy = () => {
+    copyToClipboard(previewSdl);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
   return (
     <div className="directive-suggester">
       {/* Header with stats */}
       <div className="suggester-header">
         <div className="header-title">
           <h3>
-            Federation Directives ({selectedCount}/{totalCount})
+            <Icon name="zap" size={15} />
+            Federation directives
           </h3>
-          <span className="badge">{suggestions.length} total</span>
+          <Badge tone="brand">
+            {selectedCount}/{totalCount}
+          </Badge>
+          <Badge tone="neutral">{suggestions.length} total</Badge>
         </div>
 
         {/* Filters */}
         <div className="filter-group">
-          <select
+          <Select
+            size="sm"
             value={filterType}
             onChange={(e) => setFilterType(e.target.value)}
-            className="filter-select"
-          >
-            <option value="all">All Types</option>
-            <option value="requires">@requires</option>
-            <option value="extension">Extensions</option>
-            <option value="composite_key">Composite Keys</option>
-          </select>
-
-          <select
+            aria-label="Filter by type"
+            options={[
+              { value: "all", label: "All Types" },
+              { value: "requires", label: "@requires" },
+              { value: "extension", label: "Extensions" },
+              { value: "composite_key", label: "Composite Keys" },
+            ]}
+          />
+          <Select
+            size="sm"
             value={filterSeverity}
             onChange={(e) => setFilterSeverity(e.target.value)}
-            className="filter-select"
-          >
-            <option value="all">All Severities</option>
-            <option value="error">Errors</option>
-            <option value="warning">Warnings</option>
-            <option value="info">Info</option>
-          </select>
+            aria-label="Filter by severity"
+            options={[
+              { value: "all", label: "All Severities" },
+              { value: "error", label: "Errors" },
+              { value: "warning", label: "Warnings" },
+              { value: "info", label: "Info" },
+            ]}
+          />
         </div>
       </div>
 
       {/* Bulk actions */}
       <div className="bulk-actions">
-        <button
+        <Button
+          size="sm"
+          variant="secondary"
           onClick={selectAll}
           disabled={selectedCount === totalCount || isLoading}
-          className="btn-secondary"
         >
-          Select All ({totalCount})
-        </button>
-        <button
+          Select all ({totalCount})
+        </Button>
+        <Button
+          size="sm"
+          variant="secondary"
           onClick={deselectAll}
           disabled={selectedCount === 0 || isLoading}
-          className="btn-secondary"
         >
-          Deselect All
-        </button>
+          Deselect all
+        </Button>
 
-        <div className="spacer"></div>
+        <span className="spacer" />
 
-        <button
-          onClick={applySelected}
-          disabled={selectedCount === 0 || isLoading}
-          className="btn-primary"
-        >
-          {isLoading ? "Applying..." : `Apply (${selectedCount})`}
-        </button>
-
-        <button
+        <Button
+          size="sm"
+          variant="tertiary"
           onClick={dismissAll}
           disabled={selectedCount === 0}
-          className="btn-tertiary"
         >
           Dismiss
-        </button>
+        </Button>
+        <Button
+          size="sm"
+          variant="primary"
+          icon={<Icon name="check" size={13} />}
+          onClick={applySelected}
+          disabled={selectedCount === 0 || isLoading}
+          loading={isLoading}
+        >
+          Apply ({selectedCount})
+        </Button>
       </div>
 
       {/* Suggestions list */}
@@ -204,45 +235,52 @@ export function DirectiveSuggester({
                   onChange={() => toggleSelection(actualIndex)}
                   className="suggestion-checkbox"
                   disabled={isLoading}
+                  aria-label={`Select suggestion for ${suggestion.typeName}`}
                 />
 
                 <div className="summary-content">
-                  <span className="severity-badge">{suggestion.severity}</span>
-                  <span className="type-badge">{suggestion.type}</span>
+                  <Badge tone={SEVERITY_TONE[suggestion.severity] || "neutral"}>
+                    {suggestion.severity}
+                  </Badge>
+                  <Badge tone="neutral">{suggestion.type}</Badge>
                   <span className="type-name">{suggestion.typeName}</span>
                   {suggestion.fieldName && (
                     <span className="field-name">.{suggestion.fieldName}</span>
                   )}
                 </div>
 
-                <button
+                <IconButton
+                  icon={
+                    <Icon
+                      name={isExpanded ? "chevron-up" : "chevron-down"}
+                      size={14}
+                    />
+                  }
+                  label={isExpanded ? "Hide details" : "Show details"}
+                  size="sm"
                   onClick={() =>
                     setExpandedIndex(isExpanded ? null : actualIndex)
                   }
-                  className="expand-btn"
-                  aria-label="Toggle details"
-                >
-                  {isExpanded ? "▼" : "▶"}
-                </button>
+                />
               </div>
 
               {/* Details panel */}
               {isExpanded && (
                 <div className="suggestion-details">
                   <div className="detail-row">
-                    <label>Reason:</label>
+                    <label>Reason</label>
                     <p>{suggestion.reason}</p>
                   </div>
 
                   <div className="detail-row">
-                    <label>Directive:</label>
+                    <label>Directive</label>
                     <code>{suggestion.directive}</code>
                   </div>
 
                   {suggestion.dependencies &&
                     suggestion.dependencies.length > 0 && (
                       <div className="detail-row">
-                        <label>Dependencies:</label>
+                        <label>Dependencies</label>
                         <div className="dependency-list">
                           {suggestion.dependencies.map((dep) => (
                             <span key={dep} className="dependency-tag">
@@ -255,7 +293,7 @@ export function DirectiveSuggester({
 
                   {suggestion.schemas && (
                     <div className="detail-row">
-                      <label>Schemas:</label>
+                      <label>Schemas</label>
                       <div className="schema-list">
                         {suggestion.schemas.map((schema) => (
                           <span key={schema} className="schema-tag">
@@ -268,7 +306,7 @@ export function DirectiveSuggester({
 
                   {suggestion.fields && suggestion.fields.length > 0 && (
                     <div className="detail-row">
-                      <label>Fields:</label>
+                      <label>Fields</label>
                       <div className="field-list">
                         {suggestion.fields.map((field) => (
                           <span key={field} className="field-tag">
@@ -289,14 +327,19 @@ export function DirectiveSuggester({
       {selectedCount > 0 && (
         <div className="preview-section">
           <div className="preview-header">
-            <h4>Preview ({selectedCount} suggestions)</h4>
-            <button
-              onClick={() => copyToClipboard(previewSdl)}
-              className="btn-secondary"
+            <h4>
+              <Icon name="eye" size={14} />
+              Preview ({selectedCount} suggestion{selectedCount === 1 ? "" : "s"})
+            </h4>
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={copied ? <Icon name="check" size={13} /> : <Icon name="copy" size={13} />}
+              onClick={handleCopy}
               title="Copy preview to clipboard"
             >
-              📋 Copy
-            </button>
+              {copied ? "Copied" : "Copy"}
+            </Button>
           </div>
 
           <div className="preview-container">

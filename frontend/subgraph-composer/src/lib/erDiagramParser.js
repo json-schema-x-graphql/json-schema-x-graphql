@@ -30,16 +30,16 @@ export const DIRECTIVE_EDGE_STYLES = {
 };
 
 export const SUBGRAPH_COLORS = [
-  "#2196f3",
-  "#4caf50",
-  "#ff9800",
-  "#9c27b0",
-  "#f44336",
-  "#009688",
-  "#795548",
-  "#607d8b",
-  "#e91e63",
-  "#3f51b5",
+  "#4c7ddd", // blue
+  "#3e9b6b", // green
+  "#d9932b", // amber
+  "#9a6bd8", // purple
+  "#d95b5b", // red
+  "#2ba8a0", // teal
+  "#a9846b", // tan
+  "#8291b3", // slate
+  "#d96ba9", // pink
+  "#5c6bc0", // indigo
 ];
 
 /**

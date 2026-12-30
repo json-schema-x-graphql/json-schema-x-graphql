@@ -1,5 +1,6 @@
 import React from "react";
 import "./SchemaEditor.css";
+import { IconButton, Icon } from "./ui/index.js";
 
 export default function SupergraphPreview({
   sdl,
@@ -56,27 +57,24 @@ export default function SupergraphPreview({
         <div className="preview-controls">
           {sdl && (
             <>
-              <button
+              <IconButton
+                icon={<Icon name="copy" size={14} />}
+                label="Copy SDL"
+                size="sm"
                 onClick={copyToClipboard}
-                className="btn-icon"
-                title="Copy SDL"
-              >
-                📋
-              </button>
-              <button
+              />
+              <IconButton
+                icon={<Icon name="download" size={14} />}
+                label="Download SDL"
+                size="sm"
                 onClick={downloadSDL}
-                className="btn-icon"
-                title="Download SDL"
-              >
-                ⬇️
-              </button>
-              <button
+              />
+              <IconButton
+                icon={<Icon name="external-link" size={14} />}
+                label="Open in GraphQL Editor"
+                size="sm"
                 onClick={openInEditor}
-                className="btn-icon"
-                title="Open in GraphQL Editor"
-              >
-                🔗
-              </button>
+              />
             </>
           )}
         </div>
@@ -253,7 +251,9 @@ export default function SupergraphPreview({
                 >
                   {errors.map((error, idx) => (
                     <div key={idx} className="error-item">
-                      <span className="error-icon">❌</span>
+                      <span className="error-icon">
+                        <Icon name="alert-circle" size={13} />
+                      </span>
                       <span className="error-text">{error}</span>
                     </div>
                   ))}

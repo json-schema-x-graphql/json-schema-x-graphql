@@ -1,0 +1,198 @@
+/* ============================================================
+   Design Tokens — "Figtree" design system
+   A clean, warm, minimal system inspired by Astryx
+   (astryx.atmeta.com): warm off-white surfaces, monochrome
+   ink accent, a single blue brand hue, generous radii, soft
+   layered shadows, and Figtree / JetBrains Mono typography.
+
+   Every color token uses CSS `light-dark()`, so a single
+   definition flips with `color-scheme`. `color-scheme` follows
+   the OS preference by default and can be pinned manually via
+   [data-theme="light"|"dark"] on <html>.
+   ============================================================ */
+
+:root {
+  /* Follow the OS scheme unless pinned by data-theme below. */
+  color-scheme: light dark;
+
+  /* ---------- Typography ---------- */
+  --font-sans:
+    "Figtree", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --font-mono:
+    "JetBrains Mono", "SF Mono", ui-monospace, Monaco, Consolas,
+    "Liberation Mono", monospace;
+
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  --text-2xs: 0.6875rem; /* 11px */
+  --text-xs: 0.75rem; /* 12px */
+  --text-sm: 0.8125rem; /* 13px */
+  --text-base: 0.875rem; /* 14px */
+  --text-md: 0.9375rem; /* 15px */
+  --text-lg: 1.0625rem; /* 17px */
+  --text-xl: 1.25rem; /* 20px */
+  --text-2xl: 1.5rem; /* 24px */
+  --text-3xl: 1.875rem; /* 30px */
+
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+  --leading-relaxed: 1.65;
+
+  /* ---------- Spacing (4px base) ---------- */
+  --space-0: 0;
+  --space-1: 0.25rem; /* 4 */
+  --space-2: 0.5rem; /* 8 */
+  --space-3: 0.75rem; /* 12 */
+  --space-4: 1rem; /* 16 */
+  --space-5: 1.25rem; /* 20 */
+  --space-6: 1.5rem; /* 24 */
+  --space-7: 2rem; /* 32 */
+  --space-8: 2.5rem; /* 40 */
+  --space-9: 3rem; /* 48 */
+  --space-10: 4rem; /* 64 */
+
+  /* ---------- Radius ---------- */
+  --radius-xs: 6px;
+  --radius-sm: 8px; /* inner: chips, inputs, badges */
+  --radius-md: 12px; /* element: buttons, cards */
+  --radius-lg: 16px; /* container: panels, modals */
+  --radius-xl: 24px; /* large containers */
+  --radius-full: 9999px;
+
+  /* ---------- Border width ---------- */
+  --border-width: 1px;
+
+  /* ---------- Motion ---------- */
+  --duration-fast: 120ms;
+  --duration-normal: 200ms;
+  --duration-slow: 320ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+
+  /* ---------- Focus ---------- */
+  --focus-width: 2px;
+  --focus-offset: 2px;
+
+  /* ---------- Z-index ---------- */
+  --z-base: 0;
+  --z-raised: 10;
+  --z-dropdown: 100;
+  --z-sticky: 200;
+  --z-modal: 1000;
+  --z-toast: 1100;
+  --z-tooltip: 1200;
+
+  /* ==========================================================
+     Color — semantic tokens (light-dark pairs)
+     ========================================================== */
+
+  /* Surfaces */
+  --color-background-body: light-dark(#f7f4ee, #131211);
+  --color-background-card: light-dark(#ffffff, #1c1a17);
+  --color-background-subtle: light-dark(#f1ede4, #211e1a);
+  --color-background-inset: light-dark(#eae5d9, #171512);
+  --color-background-hover: light-dark(#f1ede4, #262219);
+  --color-background-active: light-dark(#e9e4d7, #2e2a22);
+  --color-background-inverted: light-dark(#1a1610, #e9e5dd);
+  --color-background-popover: light-dark(#ffffff, #211e1a);
+  --color-background-skeleton: light-dark(#e8e3d7, #2a2620);
+
+  /* Text */
+  --color-text-primary: light-dark(#1a1610, #e9e5dd);
+  --color-text-secondary: light-dark(#6c655a, #a39c8f);
+  --color-text-tertiary: light-dark(#9c9487, #7a7365);
+  --color-text-disabled: light-dark(#b9b2a4, #57503f);
+  --color-text-inverted: light-dark(#f7f4ee, #131211);
+
+  /* Borders */
+  --color-border: light-dark(#e6e1d5, #2e2a23);
+  --color-border-strong: light-dark(#d4cec0, #3f3a30);
+  --color-border-subtle: light-dark(#eee9de, #262219);
+
+  /* Accent — monochrome ink (Astryx signature) */
+  --color-accent: light-dark(#1a1610, #e9e5dd);
+  --color-accent-hover: light-dark(#35302a, #f4f1ea);
+  --color-accent-active: light-dark(#453f37, #ffffff);
+  --color-on-accent: light-dark(#ffffff, #131211);
+  --color-accent-muted: light-dark(rgba(26, 22, 16, 0.07), rgba(233, 229, 221, 0.09));
+  --color-accent-muted-strong: light-dark(rgba(26, 22, 16, 0.12), rgba(233, 229, 221, 0.16));
+
+  /* Brand — single blue hue */
+  --color-brand: light-dark(#225bff, #4d7dff);
+  --color-brand-hover: light-dark(#1b4ae0, #6690ff);
+  --color-brand-active: light-dark(#163fc4, #7da0ff);
+  --color-on-brand: light-dark(#ffffff, #0c1a3f);
+  --color-brand-muted: light-dark(rgba(34, 91, 255, 0.1), rgba(77, 125, 255, 0.16));
+  --color-brand-muted-strong: light-dark(rgba(34, 91, 255, 0.18), rgba(77, 125, 255, 0.26));
+
+  /* Status */
+  --color-success: light-dark(#2f7d3a, #6fbf78);
+  --color-success-muted: light-dark(rgba(47, 125, 58, 0.12), rgba(111, 191, 120, 0.16));
+  --color-on-success: light-dark(#ffffff, #0d2413);
+  --color-danger: light-dark(#c43d3d, #e57373);
+  --color-danger-hover: light-dark(#ab3131, #ef8d8d);
+  --color-danger-muted: light-dark(rgba(196, 61, 61, 0.12), rgba(229, 115, 115, 0.16));
+  --color-on-danger: light-dark(#ffffff, #3a0d0d);
+  --color-warning: light-dark(#96690a, #d3b45a);
+  --color-warning-muted: light-dark(rgba(150, 105, 10, 0.14), rgba(211, 180, 90, 0.16));
+  --color-on-warning: light-dark(#ffffff, #33270a);
+  --color-info: light-dark(#225bff, #4d7dff);
+  --color-info-muted: light-dark(rgba(34, 91, 255, 0.1), rgba(77, 125, 255, 0.16));
+
+  /* Overlays */
+  --color-overlay: light-dark(rgba(26, 22, 16, 0.45), rgba(0, 0, 0, 0.6));
+  --color-overlay-hover: light-dark(rgba(26, 22, 16, 0.05), rgba(233, 229, 221, 0.06));
+  --color-overlay-pressed: light-dark(rgba(26, 22, 16, 0.09), rgba(233, 229, 221, 0.1));
+  --color-scrim: light-dark(rgba(26, 22, 16, 0.45), rgba(0, 0, 0, 0.6));
+
+  /* Code surface — warm paper in light, deep warm dark in dark mode */
+  --color-background-code: light-dark(#fbf8f1, #171512);
+  --color-code-text: light-dark(#2a251d, #dcd6ca);
+  --color-code-comment: light-dark(#8a8272, #7a7365);
+  --color-code-keyword: light-dark(#7c3aed, #c4a7ff);
+  --color-code-string: light-dark(#4d7c0f, #a3c660);
+  --color-code-number: light-dark(#b45309, #e8b06a);
+  --color-code-function: light-dark(#0369a1, #6ab7e8);
+  --color-code-punctuation: light-dark(#8a8272, #7a7365);
+
+  /* Shadows — soft, layered, theme-aware.
+     `--shadow-tint` is the shadow hue per scheme (space-separated RGB);
+     alphas flip with light-dark() so light mode stays airy and dark mode
+     stays deep. */
+  --shadow-tint: light-dark(26 22 16, 0 0 0);
+  --shadow-xs: 0 1px 2px rgb(var(--shadow-tint) / light-dark(0.06, 0.3));
+  --shadow-sm:
+    0 1px 3px rgb(var(--shadow-tint) / light-dark(0.08, 0.4)),
+    0 1px 2px rgb(var(--shadow-tint) / light-dark(0.04, 0.3));
+  --shadow-md:
+    0 4px 8px -2px rgb(var(--shadow-tint) / light-dark(0.1, 0.45)),
+    0 2px 4px -2px rgb(var(--shadow-tint) / light-dark(0.06, 0.35));
+  --shadow-lg:
+    0 12px 24px -6px rgb(var(--shadow-tint) / light-dark(0.14, 0.55)),
+    0 4px 8px -4px rgb(var(--shadow-tint) / light-dark(0.08, 0.4)),
+    inset 0 0 0 1px light-dark(transparent, rgb(255 255 255 / 0.05));
+  --shadow-xl:
+    0 24px 48px -12px rgb(var(--shadow-tint) / light-dark(0.2, 0.65)),
+    0 8px 16px -8px rgb(var(--shadow-tint) / light-dark(0.1, 0.5)),
+    inset 0 0 0 1px light-dark(transparent, rgb(255 255 255 / 0.07));
+  --shadow-focus: 0 0 0 3px var(--color-brand-muted-strong);
+
+  /* Scrollbars */
+  --scrollbar-thumb: light-dark(#d4cec0, #3f3a30);
+  --scrollbar-thumb-hover: light-dark(#b9b2a4, #57503f);
+  --scrollbar-track: transparent;
+}
+
+/* Manual theme pins — just flip color-scheme; light-dark() does the rest. */
+[data-theme="light"] {
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+}

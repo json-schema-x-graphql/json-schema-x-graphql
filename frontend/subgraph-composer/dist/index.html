@@ -3,31 +3,49 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Subgraph Composer - JSON Schema to GraphQL</title>
+    <title>Subgraph Composer — JSON Schema to GraphQL</title>
+    <meta
+      name="description"
+      content="Compose multiple JSON Schemas into a unified GraphQL supergraph."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Figtree:ital,wght@0,400..900;1,400..900&family=JetBrains+Mono:ital,wght@0,400..700;1,400..700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      // Apply persisted theme before paint to prevent a flash of wrong palette.
+      (function () {
+        try {
+          var t = localStorage.getItem("figtree-theme");
+          if (t === "light" || t === "dark") {
+            document.documentElement.setAttribute("data-theme", t);
+          }
+        } catch (e) {}
+      })();
+    </script>
     <style>
-      * {
-        margin: 0;
-        padding: 0;
-        box-sizing: border-box;
-      }
-
       html,
       body,
       #root {
         width: 100%;
         height: 100%;
-        font-family:
-          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-          "Helvetica Neue", Arial, sans-serif;
-        background: #f5f5f5;
+        margin: 0;
+        padding: 0;
       }
-
       body {
         overflow: hidden;
+        background: #f7f4ee;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #131211;
+        }
       }
     </style>
-    <script type="module" crossorigin src="/assets/index-BUmhi2_e.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-CEeI4h6Q.css">
+    <script type="module" crossorigin src="/assets/index-BIvygrs-.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-BIBFQTH1.css">
   </head>
   <body>
     <div id="root"></div>

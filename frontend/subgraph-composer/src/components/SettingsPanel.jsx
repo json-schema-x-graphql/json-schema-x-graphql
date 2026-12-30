@@ -1,14 +1,47 @@
 import React, { useState } from "react";
 import "./SettingsPanel.css";
+import {
+  Button,
+  Badge,
+  Switch,
+  Select,
+  SegmentedControl,
+  Tabs,
+  Icon,
+} from "./ui/index.js";
+
+const THEME_OPTIONS = [
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+  { value: "system", label: "System" },
+];
+
+/* A single settings row: label + description on the left, control on the right. */
+function SettingRow({ label, description, children, htmlFor }) {
+  return (
+    <div className="setting-row">
+      <div className="setting-row__text">
+        <span className="setting-row__label" id={htmlFor}>
+          {label}
+        </span>
+        {description && (
+          <span className="setting-row__desc">{description}</span>
+        )}
+      </div>
+      <div className="setting-row__control">{children}</div>
+    </div>
+  );
+}
 
 export default function SettingsPanel({
   settings,
   onUpdateSetting,
-  onUpdateSettings: _onUpdateSettings,
   onSaveSettings,
   onResetDefaults,
   isDirty,
   onClose,
+  theme,
+  onThemeChange,
 }) {
   const [activeTab, setActiveTab] = useState("converter");
 
@@ -22,274 +55,221 @@ export default function SettingsPanel({
     }
   };
 
+  const tabs = [
+    { value: "converter", label: "Converter" },
+    { value: "ui", label: "UI & Display" },
+    { value: "features", label: "Features" },
+  ];
+
   return (
     <div className="settings-panel">
-      <div className="settings-header">
-        <h2>⚙️ Settings</h2>
-        <button className="btn-close" onClick={onClose} title="Close settings">
-          ✕
-        </button>
-      </div>
-
-      <div className="settings-tabs">
-        <button
-          className={`tab-btn ${activeTab === "converter" ? "active" : ""}`}
-          onClick={() => setActiveTab("converter")}
-        >
-          Converter
-        </button>
-        <button
-          className={`tab-btn ${activeTab === "ui" ? "active" : ""}`}
-          onClick={() => setActiveTab("ui")}
-        >
-          UI & Display
-        </button>
-        <button
-          className={`tab-btn ${activeTab === "features" ? "active" : ""}`}
-          onClick={() => setActiveTab("features")}
-        >
-          Features
-        </button>
-      </div>
+      <Tabs
+        items={tabs}
+        value={activeTab}
+        onChange={setActiveTab}
+        className="settings-tabs"
+        ariaLabel="Settings sections"
+      />
 
       <div className="settings-content">
-        {/* CONVERTER SETTINGS */}
+        {/* CONVERTER */}
         {activeTab === "converter" && (
           <div className="settings-section">
-            <h3>Converter Configuration</h3>
+            <h3>Converter configuration</h3>
 
-            <div className="setting-group">
-              <label className="setting-label">
-                <input
-                  type="checkbox"
-                  checked={settings.validate}
-                  onChange={(e) =>
-                    onUpdateSetting("validate", e.target.checked)
-                  }
-                  className="setting-checkbox"
-                />
-                <span>Validate Schemas</span>
-              </label>
-              <p className="setting-description">
-                Validate JSON Schemas before conversion
-              </p>
-            </div>
+            <SettingRow
+              label="Validate schemas"
+              description="Validate JSON Schemas before conversion"
+            >
+              <Switch
+                checked={settings.validate}
+                onChange={(v) => onUpdateSetting("validate", v)}
+                aria-label="Validate Schemas"
+              />
+            </SettingRow>
 
-            <div className="setting-group">
-              <label className="setting-label">
-                <input
-                  type="checkbox"
-                  checked={settings.descriptions}
-                  onChange={(e) =>
-                    onUpdateSetting("descriptions", e.target.checked)
-                  }
-                  className="setting-checkbox"
-                />
-                <span>Include Descriptions</span>
-              </label>
-              <p className="setting-description">
-                Include description fields in generated GraphQL SDL
-              </p>
-            </div>
+            <SettingRow
+              label="Include descriptions"
+              description="Include description fields in generated GraphQL SDL"
+            >
+              <Switch
+                checked={settings.descriptions}
+                onChange={(v) => onUpdateSetting("descriptions", v)}
+                aria-label="Include Descriptions"
+              />
+            </SettingRow>
 
-            <div className="setting-group">
-              <label className="setting-label">
-                <input
-                  type="checkbox"
-                  checked={settings.federation}
-                  onChange={(e) =>
-                    onUpdateSetting("federation", e.target.checked)
-                  }
-                  className="setting-checkbox"
-                />
-                <span>Apollo Federation Support</span>
-              </label>
-              <p className="setting-description">
-                Enable federation directives in output (@key, @extends, etc.)
-              </p>
-            </div>
+            <SettingRow
+              label="Apollo Federation support"
+              description="Enable federation directives in output (@key, @extends, etc.)"
+            >
+              <Switch
+                checked={settings.federation}
+                onChange={(v) => onUpdateSetting("federation", v)}
+                aria-label="Apollo Federation Support"
+              />
+            </SettingRow>
 
-            <div className="setting-group">
-              <label className="setting-label">Federation Version</label>
-              <select
+            <SettingRow
+              label="Federation version"
+              description="Which Apollo Federation version to target"
+            >
+              <Select
+                size="sm"
                 value={settings.federationVersion}
                 onChange={(e) =>
                   onUpdateSetting("federationVersion", e.target.value)
                 }
-                className="setting-select"
                 disabled={!settings.federation}
-              >
-                <option value="AUTO">Auto-Detect</option>
-                <option value="1">Federation v1</option>
-                <option value="2">Federation v2</option>
-              </select>
-              <p className="setting-description">
-                Which Apollo Federation version to target
-              </p>
-            </div>
+                aria-label="Federation Version"
+                options={[
+                  { value: "AUTO", label: "Auto-Detect" },
+                  { value: "1", label: "Federation v1" },
+                  { value: "2", label: "Federation v2" },
+                ]}
+              />
+            </SettingRow>
 
-            <div className="setting-group">
-              <label className="setting-label">Naming Convention</label>
-              <select
+            <SettingRow
+              label="Naming convention"
+              description="How to convert field names from JSON Schema format"
+            >
+              <Select
+                size="sm"
                 value={settings.naming}
                 onChange={(e) => onUpdateSetting("naming", e.target.value)}
-                className="setting-select"
-              >
-                <option value="GRAPHQL_IDIOMATIC">
-                  GraphQL Idiomatic (camelCase)
-                </option>
-                <option value="KEEP_ORIGINAL">
-                  Keep Original (snake_case)
-                </option>
-                <option value="PASCAL_CASE">PascalCase</option>
-              </select>
-              <p className="setting-description">
-                How to convert field names from JSON Schema format
-              </p>
-            </div>
+                aria-label="Naming Convention"
+                options={[
+                  {
+                    value: "GRAPHQL_IDIOMATIC",
+                    label: "GraphQL Idiomatic (camelCase)",
+                  },
+                  { value: "KEEP_ORIGINAL", label: "Keep Original (snake_case)" },
+                  { value: "PASCAL_CASE", label: "PascalCase" },
+                ]}
+              />
+            </SettingRow>
           </div>
         )}
 
-        {/* UI & DISPLAY SETTINGS */}
+        {/* UI & DISPLAY */}
         {activeTab === "ui" && (
           <div className="settings-section">
-            <h3>User Interface</h3>
+            <h3>User interface</h3>
 
-            <div className="setting-group">
-              <label className="setting-label">Font Size</label>
-              <div className="setting-input-group">
+            <SettingRow
+              label="Color theme"
+              description="Choose how the editor adapts to your environment"
+            >
+              <SegmentedControl
+                size="sm"
+                options={THEME_OPTIONS}
+                value={theme}
+                onChange={onThemeChange}
+                ariaLabel="Color theme"
+              />
+            </SettingRow>
+
+            <SettingRow
+              label="Font size"
+              description="Editor and UI font size"
+            >
+              <div className="setting-slider">
                 <input
                   type="range"
                   min="10"
                   max="20"
                   value={settings.fontSize}
                   onChange={(e) =>
-                    onUpdateSetting("fontSize", parseInt(e.target.value))
+                    onUpdateSetting("fontSize", parseInt(e.target.value, 10))
                   }
-                  className="setting-slider"
+                  aria-label="Font Size"
                 />
-                <span className="setting-value">{settings.fontSize}px</span>
+                <Badge tone="neutral">{settings.fontSize}px</Badge>
               </div>
-              <p className="setting-description">Editor and UI font size</p>
-            </div>
+            </SettingRow>
 
-            <div className="setting-group">
-              <label className="setting-label">
-                <input
-                  type="checkbox"
-                  checked={settings.darkMode}
-                  onChange={(e) =>
-                    onUpdateSetting("darkMode", e.target.checked)
-                  }
-                  className="setting-checkbox"
-                />
-                <span>Dark Mode</span>
-              </label>
-              <p className="setting-description">
-                Enable dark theme (coming soon)
-              </p>
-            </div>
-
-            <div className="setting-group">
-              <label className="setting-label">
-                <input
-                  type="checkbox"
-                  checked={settings.showStats}
-                  onChange={(e) =>
-                    onUpdateSetting("showStats", e.target.checked)
-                  }
-                  className="setting-checkbox"
-                />
-                <span>Show Composition Statistics</span>
-              </label>
-              <p className="setting-description">
-                Display type and field counts in supergraph preview
-              </p>
-            </div>
+            <SettingRow
+              label="Show composition statistics"
+              description="Display type and field counts in the supergraph preview"
+            >
+              <Switch
+                checked={settings.showStats}
+                onChange={(v) => onUpdateSetting("showStats", v)}
+                aria-label="Show Composition Statistics"
+              />
+            </SettingRow>
           </div>
         )}
 
-        {/* FEATURE FLAGS */}
+        {/* FEATURES */}
         {activeTab === "features" && (
           <div className="settings-section">
-            <h3>Feature Configuration</h3>
+            <h3>Feature configuration</h3>
 
-            <div className="setting-group">
-              <label className="setting-label">
-                <input
-                  type="checkbox"
-                  checked={settings.autoCompose}
-                  onChange={(e) =>
-                    onUpdateSetting("autoCompose", e.target.checked)
-                  }
-                  className="setting-checkbox"
-                />
-                <span>Auto-Compose on Generate</span>
-              </label>
-              <p className="setting-description">
-                Automatically compose supergraph when subgraph is generated
-              </p>
-            </div>
+            <SettingRow
+              label="Auto-compose on generate"
+              description="Automatically compose the supergraph when a subgraph is generated"
+            >
+              <Switch
+                checked={settings.autoCompose}
+                onChange={(v) => onUpdateSetting("autoCompose", v)}
+                aria-label="Auto-Compose on Generate"
+              />
+            </SettingRow>
 
-            <div className="setting-group">
-              <label className="setting-label">
-                <input
-                  type="checkbox"
-                  checked={settings.autoFormat}
-                  onChange={(e) =>
-                    onUpdateSetting("autoFormat", e.target.checked)
-                  }
-                  className="setting-checkbox"
-                />
-                <span>Auto-Format SDL</span>
-              </label>
-              <p className="setting-description">
-                Automatically format generated GraphQL SDL
-              </p>
-            </div>
+            <SettingRow
+              label="Auto-format SDL"
+              description="Automatically format generated GraphQL SDL"
+            >
+              <Switch
+                checked={settings.autoFormat}
+                onChange={(v) => onUpdateSetting("autoFormat", v)}
+                aria-label="Auto-Format SDL"
+              />
+            </SettingRow>
 
-            <div className="setting-group">
-              <label className="setting-label">
-                <input
-                  type="checkbox"
-                  checked={settings.showAdvancedOptions}
-                  onChange={(e) =>
-                    onUpdateSetting("showAdvancedOptions", e.target.checked)
-                  }
-                  className="setting-checkbox"
-                />
-                <span>Show Advanced Options</span>
-              </label>
-              <p className="setting-description">
-                Display advanced converter options in schema editor
-              </p>
-            </div>
+            <SettingRow
+              label="Show advanced options"
+              description="Display advanced converter options in the schema editor"
+            >
+              <Switch
+                checked={settings.showAdvancedOptions}
+                onChange={(v) => onUpdateSetting("showAdvancedOptions", v)}
+                aria-label="Show Advanced Options"
+              />
+            </SettingRow>
           </div>
         )}
       </div>
 
       <div className="settings-footer">
-        <div className="settings-actions">
-          <button
+        <div className="settings-footer__left">
+          <Button
+            size="sm"
+            variant="tertiary"
+            icon={<Icon name="refresh" size={13} />}
             onClick={handleReset}
-            className="btn btn-secondary"
             title="Reset all settings to defaults"
           >
-            ↻ Reset Defaults
-          </button>
-          <div style={{ flex: 1 }} />
-          <button onClick={onClose} className="btn btn-secondary">
+            Reset defaults
+          </Button>
+          {isDirty && <Badge tone="warning">Unsaved changes</Badge>}
+        </div>
+        <div className="settings-footer__actions">
+          <Button size="sm" variant="secondary" onClick={onClose}>
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
+            size="sm"
+            variant="primary"
+            icon={<Icon name="save" size={13} />}
             onClick={handleSave}
-            className="btn btn-primary"
             disabled={!isDirty}
           >
-            {isDirty ? "💾 Save Changes" : "✓ Saved"}
-          </button>
+            {isDirty ? "Save changes" : "Saved"}
+          </Button>
         </div>
-        {isDirty && <p className="settings-notice">You have unsaved changes</p>}
       </div>
     </div>
   );

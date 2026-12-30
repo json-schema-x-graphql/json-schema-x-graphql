@@ -7,6 +7,7 @@ import {
   inspectSchemaFile,
 } from "../lib/fileIO";
 import "./FileManager.css";
+import { Button, Icon, Badge } from "./ui/index.js";
 
 export default function FileManager({
   schemas,
@@ -102,7 +103,10 @@ export default function FileManager({
   return (
     <div className="file-manager">
       <div className="file-section">
-        <h4>📥 Import Schemas</h4>
+        <h4>
+          <Icon name="upload" size={14} />
+          Import schemas
+        </h4>
 
         <div
           className={`dropzone ${dragActive ? "active" : ""}`}
@@ -110,9 +114,20 @@ export default function FileManager({
           onDragLeave={handleDrag}
           onDragOver={handleDrag}
           onDrop={handleDrop}
+          onClick={() => fileInputRef.current?.click()}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              fileInputRef.current?.click();
+            }
+          }}
         >
           <div className="dropzone-content">
-            <div className="dropzone-icon">📁</div>
+            <div className="dropzone-icon">
+              <Icon name="folder" size={20} />
+            </div>
             <p>Drag JSON schema files here</p>
             <p className="dropzone-hint">or click to browse</p>
           </div>
@@ -132,7 +147,8 @@ export default function FileManager({
             {importPreview.success ? (
               <>
                 <div className="preview-header">
-                  <span>✓ Ready to Import</span>
+                  <Icon name="check-circle" size={14} />
+                  <span>Ready to import</span>
                 </div>
                 <div className="preview-details">
                   <p>
@@ -159,7 +175,8 @@ export default function FileManager({
             ) : (
               <>
                 <div className="preview-header error">
-                  <span>✗ Import Failed</span>
+                  <Icon name="alert-circle" size={14} />
+                  <span>Import failed</span>
                 </div>
                 <p className="error-message">{importPreview.error}</p>
               </>
@@ -169,49 +186,58 @@ export default function FileManager({
       </div>
 
       <div className="file-section">
-        <h4>📤 Export Schemas</h4>
+        <h4>
+          <Icon name="download" size={14} />
+          Export schemas
+        </h4>
 
         <div className="export-buttons">
-          <button
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<Icon name="save" size={13} />}
             onClick={handleExportActive}
             disabled={!activeSchemaId || isLoading}
-            className="btn btn-secondary btn-small"
             title="Export selected schema as JSON"
           >
-            💾 Export Active
-          </button>
+            Export active
+          </Button>
 
-          <button
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<Icon name="save" size={13} />}
             onClick={handleExportAll}
             disabled={schemas.length === 0 || isLoading}
-            className="btn btn-secondary btn-small"
             title="Export all schemas as JSON"
           >
-            💾 Export All ({schemas.length})
-          </button>
+            Export all ({schemas.length})
+          </Button>
 
-          <button
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<Icon name="file-text" size={13} />}
             onClick={handleExportSupergraph}
             disabled={!supergraphSDL || isLoading}
-            className="btn btn-secondary btn-small"
             title="Export composed supergraph as GraphQL"
           >
-            📄 Export GraphQL
-          </button>
+            Export GraphQL
+          </Button>
         </div>
       </div>
 
       <div className="file-section stats">
         <div className="stat-item">
-          <span className="stat-label">Schemas:</span>
-          <span className="stat-value">{schemas.length}/10</span>
+          <span className="stat-label">Schemas</span>
+          <Badge tone="neutral">{schemas.length}/10</Badge>
         </div>
         {supergraphSDL && (
           <div className="stat-item">
-            <span className="stat-label">Supergraph:</span>
-            <span className="stat-value">
+            <span className="stat-label">Supergraph</span>
+            <Badge tone="brand">
               {(supergraphSDL.length / 1024).toFixed(1)} KB
-            </span>
+            </Badge>
           </div>
         )}
       </div>

@@ -1,8 +1,9 @@
 import React, { Suspense } from "react";
 import "./SchemaEditor.css";
 import { formatJsonSchema, validateJsonSchema } from "../lib/converter";
+import { Button, Badge, Icon, Spinner } from "./ui/index.js";
 
-// Lazy load CodeMirror only when needed
+// Lazy load the JSON editor only when needed
 const CodeMirrorEditor = React.lazy(() =>
   import("./CodeMirrorEditor").then((mod) => ({ default: mod.default })),
 );
@@ -57,52 +58,65 @@ export default function SchemaEditor({
   return (
     <div className="schema-editor">
       <div className="editor-header">
-        <div className="editor-title">{schema.name}</div>
-        <div className="editor-buttons">
-          <button
+        <div className="editor-header__title">
+          <span className="editor-header__icon">
+            <Icon name="file-text" size={15} />
+          </span>
+          <span className="editor-title" title={schema.name}>
+            {schema.name}
+          </span>
+          <Badge tone="neutral">JSON Schema</Badge>
+        </div>
+        <div className="editor-header__actions">
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<Icon name="check" size={13} />}
             onClick={handleValidate}
-            className="btn btn-secondary btn-small"
             title="Validate JSON"
           >
-            ✓ Validate
-          </button>
-          <button
+            Validate
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<Icon name="code" size={13} />}
             onClick={handleFormat}
-            className="btn btn-secondary btn-small"
             title="Format with 2-space indentation"
           >
-            ⟿ Format
-          </button>
-          <button
+            Format
+          </Button>
+          <Button
+            size="sm"
+            variant="primary"
+            icon={<Icon name="zap" size={13} />}
             onClick={handleGenerate}
             disabled={isLoading}
-            className="btn btn-primary btn-small"
+            loading={isLoading}
             title="Generate GraphQL subgraph from this schema"
           >
-            {isLoading ? "⟳ Generating..." : "⚡ Generate"}
-          </button>
+            Generate
+          </Button>
         </div>
       </div>
 
-      <div
-        style={{
-          flex: 1,
-          minHeight: 0,
-          overflow: "auto",
-          display: "flex",
-          flexDirection: "column",
-        }}
-      >
+      <div className="editor-body">
         <Suspense
-          fallback={<div className="editor-loading">Loading editor...</div>}
+          fallback={
+            <div className="editor-loading">
+              <Spinner size={18} />
+              <span>Loading editor…</span>
+            </div>
+          }
         >
           <CodeMirrorEditor value={schema.content} onChange={handleChange} />
         </Suspense>
       </div>
 
       {error && (
-        <div className="editor-error">
-          <span>❌ {error}</span>
+        <div className="editor-error" role="alert">
+          <Icon name="alert-circle" size={15} className="editor-error__icon" />
+          <span className="editor-error__text">{error}</span>
         </div>
       )}
     </div>

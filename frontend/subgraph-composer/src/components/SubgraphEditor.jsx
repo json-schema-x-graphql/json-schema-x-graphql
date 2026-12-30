@@ -1,7 +1,9 @@
 import React from "react";
 import "./SchemaEditor.css";
+import "./SubgraphEditor.css";
 import { validateSchemaSDL } from "../lib/federation-validator";
 import { otelTracer } from "../otel";
+import { Button, Badge, Icon, EmptyState } from "./ui/index.js";
 
 export default function SubgraphEditor({
   subgraph: _subgraph,
@@ -32,7 +34,7 @@ export default function SubgraphEditor({
         span.setAttribute("sdl.typeCount", result.typeCount ?? 0);
         if (result.valid) {
           setError(null);
-          setValidMsg(`✅ SDL valid — ${result.typeCount ?? 0} type(s) found`);
+          setValidMsg(`SDL valid — ${result.typeCount ?? 0} type(s) found`);
           span.setStatus({ code: 1 });
         } else {
           setValidMsg(null);
@@ -45,203 +47,122 @@ export default function SubgraphEditor({
     });
   };
 
+  const hasConflicts = stats?.conflicts?.length > 0;
+
   return (
-    <div
-      className="schema-editor"
-      style={{
-        flex: 1,
-        minHeight: 0,
-        display: "flex",
-        flexDirection: "column",
-        background: "white",
-        borderRadius: "var(--radius-md)",
-        boxShadow: "var(--shadow-sm)",
-        border: "1px solid var(--color-border)",
-        padding: "var(--spacing-md)",
-        gap: "var(--spacing-md)",
-        overflowY: "auto",
-      }}
-    >
-      <div>
-        <div
-          className="editor-header"
-          style={{
-            background: "var(--color-bg-secondary)",
-            borderRadius: "var(--radius-md) var(--radius-md) 0 0",
-            borderBottom: "1px solid var(--color-border)",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-          }}
-        >
-          <div className="editor-title">SDL Preview</div>
-          <div className="editor-buttons">
-            <button
-              onClick={handleValidate}
-              className="btn btn-secondary btn-small"
-              title="Validate composed GraphQL SDL"
-            >
-              ✓ Validate
-            </button>
-          </div>
-        </div>
+    <div className="subgraph-preview">
+      {/* ---------- SDL Preview ---------- */}
+      <section className="preview-section">
+        <header className="section-header">
+          <span className="section-title">
+            <Icon name="code" size={14} />
+            SDL Preview
+            {sdl && (
+              <Badge tone="neutral">
+                {(sdl.length / 1024).toFixed(1)} KB
+              </Badge>
+            )}
+          </span>
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<Icon name="check" size={13} />}
+            onClick={handleValidate}
+            title="Validate composed GraphQL SDL"
+          >
+            Validate
+          </Button>
+        </header>
 
         {error && (
-          <div className="editor-error" style={{ borderTop: "none" }}>
-            <span>❌ {error}</span>
+          <div className="editor-error" role="alert">
+            <Icon name="alert-circle" size={15} className="editor-error__icon" />
+            <span className="editor-error__text">{error}</span>
           </div>
         )}
 
         {validMsg && !error && (
-          <div
-            className="editor-error"
-            style={{
-              background: "#ecfdf5",
-              color: "#065f46",
-              borderTop: "none",
-              borderBottom: "1px solid #6ee7b7",
-            }}
-          >
+          <div className="editor-success">
+            <Icon name="check-circle" size={15} />
             <span>{validMsg}</span>
           </div>
         )}
 
-        <div
-          style={{
-            padding: "var(--spacing-md)",
-            background: "white",
-            minHeight: "80px",
-            maxHeight: "400px",
-            fontFamily: "monospace",
-            fontSize: "0.95em",
-            overflow: "auto",
-            borderRadius: "0 0 var(--radius-md) var(--radius-md)",
-            border: "1px solid var(--color-border)",
-            borderTop: "none",
-          }}
-        >
+        <div className="sdl-display">
           {sdl ? (
-            <pre style={{ margin: 0 }}>{sdl}</pre>
+            <pre>{sdl}</pre>
           ) : (
-            <span style={{ color: "var(--color-text-light)" }}>
-              No SDL available
-            </span>
+            <EmptyState
+              icon="zap"
+              title="No SDL yet"
+              hint="Generate a subgraph to see the composed GraphQL here."
+            />
           )}
         </div>
-      </div>
+      </section>
 
-      <div>
-        <div
-          className="editor-header"
-          style={{
-            background: "var(--color-bg-secondary)",
-            borderRadius: "var(--radius-md) var(--radius-md) 0 0",
-            borderBottom: "1px solid var(--color-border)",
-          }}
-        >
-          <div className="editor-title">Statistics</div>
-        </div>
-        <div
-          style={{
-            padding: "var(--spacing-md)",
-            background: "white",
-            minHeight: "60px",
-            maxHeight: "400px",
-            overflow: "auto",
-            borderRadius: "0 0 var(--radius-md) var(--radius-md)",
-            border: "1px solid var(--color-border)",
-            borderTop: "none",
-          }}
-        >
+      {/* ---------- Statistics ---------- */}
+      <section className="preview-section">
+        <header className="section-header">
+          <span className="section-title">
+            <Icon name="sliders" size={14} />
+            Statistics
+          </span>
+          {hasConflicts && (
+            <Badge tone="warning">
+              <Icon name="alert-triangle" size={11} />
+              {stats.conflicts.length} conflict
+              {stats.conflicts.length === 1 ? "" : "s"}
+            </Badge>
+          )}
+        </header>
+
+        <div className="stats-display">
           {stats ? (
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: "var(--spacing-md)",
-              }}
-            >
-              <div style={{ display: "flex", gap: "2em", flexWrap: "wrap" }}>
-                <div>
-                  <b>Types:</b> {stats.totalTypes}
+            <>
+              <div className="stats-grid">
+                <div className="stat-item">
+                  <span className="stat-label">Types</span>
+                  <span className="stat-value">{stats.totalTypes}</span>
                 </div>
-                <div>
-                  <b>Fields:</b> {stats.totalFields}
+                <div className="stat-item">
+                  <span className="stat-label">Fields</span>
+                  <span className="stat-value">{stats.totalFields}</span>
                 </div>
-                <div>
-                  <b>Subgraphs:</b> {subgraphCount ?? 0}
+                <div className="stat-item">
+                  <span className="stat-label">Subgraphs</span>
+                  <span className="stat-value">{subgraphCount ?? 0}</span>
                 </div>
-                {stats.conflicts?.length > 0 && (
-                  <div
-                    style={{
-                      color: "var(--color-warning)",
-                      fontWeight: "bold",
-                    }}
-                  >
-                    ⚠️ Conflicts: {stats.conflicts.length}
-                  </div>
-                )}
               </div>
-              {stats.conflicts?.length > 0 && (
-                <div
-                  style={{
-                    padding: "var(--spacing-md)",
-                    background: "#fef3c7",
-                    border: "1px solid var(--color-warning)",
-                    borderRadius: "var(--radius-sm)",
-                  }}
-                >
-                  <div
-                    style={{
-                      fontSize: "0.875rem",
-                      fontWeight: "600",
-                      marginBottom: "var(--spacing-sm)",
-                      paddingBottom: "var(--spacing-sm)",
-                      borderBottom: "1px solid rgba(146, 64, 14, 0.2)",
-                    }}
-                  >
-                    Conflicting Types:
+
+              {hasConflicts && (
+                <div className="conflicts-details">
+                  <div className="conflicts-title">
+                    <Icon name="alert-triangle" size={13} />
+                    Conflicting types
                   </div>
                   {stats.conflicts.map((conflict, idx) => (
-                    <div
-                      key={idx}
-                      style={{
-                        marginBottom: "var(--spacing-sm)",
-                        padding: "var(--spacing-sm)",
-                        background: "white",
-                        borderLeft: "3px solid var(--color-warning)",
-                        borderRadius: "0 var(--radius-sm) var(--radius-sm) 0",
-                        fontSize: "0.75rem",
-                      }}
-                    >
-                      <div style={{ fontWeight: "600", marginBottom: "2px" }}>
-                        {conflict.type}
-                      </div>
-                      <div
-                        style={{
-                          color: "var(--color-text-light)",
-                          marginBottom: "2px",
-                        }}
-                      >
+                    <div key={idx} className="conflict-item">
+                      <div className="conflict-type">{conflict.type}</div>
+                      <div className="conflict-sources">
                         Found in: {conflict.sources.join(", ")}
                       </div>
                       {conflict.fieldCount > 0 && (
-                        <div style={{ color: "#92400e", fontStyle: "italic" }}>
-                          {conflict.fieldCount} field(s)
+                        <div className="conflict-fields">
+                          {conflict.fieldCount} field
+                          {conflict.fieldCount === 1 ? "" : "s"}
                         </div>
                       )}
                     </div>
                   ))}
                 </div>
               )}
-            </div>
+            </>
           ) : (
-            <span style={{ color: "var(--color-text-light)" }}>
-              No statistics available
-            </span>
+            <span className="stats-empty">No statistics available</span>
           )}
         </div>
-      </div>
+      </section>
     </div>
   );
 }

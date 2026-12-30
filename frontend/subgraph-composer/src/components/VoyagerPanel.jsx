@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Voyager, sdlToSchema } from "graphql-voyager";
 import "graphql-voyager/dist/voyager.css";
 import "./VoyagerPanel.css";
+import { SegmentedControl, Select } from "./ui/index.js";
 
 // Federation directive/scalar stubs needed by graphql-voyager to parse subgraph SDL without crashing.
 // These are only prepended when the SDL does not already declare them (e.g. supergraph SDL already
@@ -66,17 +67,24 @@ function prepareSDLForVoyager(sdl) {
   return FEDERATION_STUB + "\n" + prepared;
 }
 
+// Categorical palette — hues mirror SUBGRAPH_COLORS in lib/erDiagramParser.js
+// so subgraphs share one identity across the ER diagram and Voyager views.
 const SUBGRAPH_COLORS = [
-  { stroke: "#2196f3", fill: "#e3f2fd", header: "#2196f3" },
-  { stroke: "#4caf50", fill: "#e8f5e9", header: "#4caf50" },
-  { stroke: "#ff9800", fill: "#fff3e0", header: "#ff9800" },
-  { stroke: "#9c27b0", fill: "#f3e5f5", header: "#9c27b0" },
-  { stroke: "#f44336", fill: "#ffebee", header: "#f44336" },
-  { stroke: "#009688", fill: "#e0f2f1", header: "#009688" },
-  { stroke: "#795548", fill: "#efebe9", header: "#795548" },
-  { stroke: "#607d8b", fill: "#eceff1", header: "#607d8b" },
-  { stroke: "#e91e63", fill: "#fce4ec", header: "#e91e63" },
-  { stroke: "#3f51b5", fill: "#e8eaf6", header: "#3f51b5" },
+  { stroke: "#4c7ddd", fill: "#e8eefb", header: "#4c7ddd" }, // blue
+  { stroke: "#3e9b6b", fill: "#e7f3ed", header: "#3e9b6b" }, // green
+  { stroke: "#d9932b", fill: "#f9efdd", header: "#d9932b" }, // amber
+  { stroke: "#9a6bd8", fill: "#f0e9fa", header: "#9a6bd8" }, // purple
+  { stroke: "#d95b5b", fill: "#fae9e9", header: "#d95b5b" }, // red
+  { stroke: "#2ba8a0", fill: "#e3f4f3", header: "#2ba8a0" }, // teal
+  { stroke: "#a9846b", fill: "#f3ece6", header: "#a9846b" }, // tan
+  { stroke: "#8291b3", fill: "#eceff5", header: "#8291b3" }, // slate
+  { stroke: "#d96ba9", fill: "#fae9f2", header: "#d96ba9" }, // pink
+  { stroke: "#5c6bc0", fill: "#e9ebf7", header: "#5c6bc0" }, // indigo
+];
+
+const VIEW_OPTIONS = [
+  { value: "supergraph", label: "Supergraph" },
+  { value: "subgraph", label: "Per-Subgraph" },
 ];
 
 function getSchemaColor(index) {
@@ -184,36 +192,25 @@ export default function VoyagerPanel({
   return (
     <div className="voyager-panel" ref={containerRef}>
       <div className="voyager-toolbar">
-        <div className="voyager-toggle-group">
-          <button
-            className={`voyager-toggle-btn ${viewMode === "supergraph" ? "active" : ""}`}
-            onClick={() => setViewMode("supergraph")}
-            title="Show composed supergraph"
-          >
-            Supergraph
-          </button>
-          <button
-            className={`voyager-toggle-btn ${viewMode === "subgraph" ? "active" : ""}`}
-            onClick={() => setViewMode("subgraph")}
-            title="Show individual subgraph"
-          >
-            Per-Subgraph
-          </button>
-        </div>
+        <SegmentedControl
+          options={VIEW_OPTIONS}
+          value={viewMode}
+          onChange={setViewMode}
+          ariaLabel="Voyager view"
+        />
 
         {viewMode === "subgraph" && (
-          <select
+          <Select
+            size="sm"
             className="voyager-select"
             value={selectedSubgraphId}
             onChange={(e) => setSelectedSubgraphId(e.target.value)}
             aria-label="Select subgraph"
-          >
-            {subgraphEntries.map((sg) => (
-              <option key={sg.id} value={sg.id}>
-                {sg.name}
-              </option>
-            ))}
-          </select>
+            options={subgraphEntries.map((sg) => ({
+              value: sg.id,
+              label: sg.name,
+            }))}
+          />
         )}
 
         {viewMode === "supergraph" && schemas.length > 0 && (

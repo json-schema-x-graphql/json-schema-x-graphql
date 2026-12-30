@@ -17,25 +17,51 @@ import { useSubgraphGenerator } from "./hooks/useSubgraphGenerator.js";
 import { useComposition } from "./hooks/useComposition.js";
 import { useDirectiveSuggestions } from "./hooks/useDirectiveSuggestions.js";
 import { useSettings } from "./hooks/useSettings.js";
+import { useTheme } from "./hooks/useTheme.js";
 import { getTemplate } from "./lib/templates.js";
+import {
+  Button,
+  IconButton,
+  Badge,
+  Tabs,
+  Modal,
+  EmptyState,
+  Icon,
+} from "./components/ui/index.js";
 
 // Lazy-load ER diagram panel to avoid bundling @xyflow/react on initial load
 const ERDiagramPanel = React.lazy(
   () => import("./components/ERDiagramPanel.jsx"),
 );
 
+// Layout constants — keep in sync with App.css (.app-main padding, .resizer-col width)
+const MAIN_PAD = 12;
+const RESIZER_W = 12;
+
+const THEME_META = {
+  light: { icon: "sun", label: "Light theme" },
+  dark: { icon: "moon", label: "Dark theme" },
+  system: { icon: "monitor", label: "System theme" },
+};
+
 export default function App() {
   const [showSettings, setShowSettings] = useState(false);
-  const [activeTab, setActiveTab] = useState("editor"); // "editor" | "visualize" | "er"
+  const [activeTab, setActiveTab] = useState("editor"); // "editor" | "visualize"
+  // Surfaces conversion/composition failures in the UI instead of only the
+  // console — a silent no-op on Generate is indistinguishable from a broken
+  // button. { message, details: [{ name, error }] } | null
+  const [generationIssues, setGenerationIssues] = useState(null);
 
   const [sidebarWidth, setSidebarWidth] = useState(300);
-  const [editorWidth, setEditorWidth] = useState(700);
+  const [editorWidth, setEditorWidth] = useState(640);
 
   const sidebarWidthRef = useRef(300);
-  const editorWidthRef = useRef(700);
+  const editorWidthRef = useRef(640);
   const containerRef = useRef(null);
   const isResizingSidebar = useRef(false);
   const isResizingEditor = useRef(false);
+
+  const { theme, resolvedTheme, setTheme, cycleTheme } = useTheme();
 
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
   const [mobileView, setMobileView] = useState("schemas"); // "schemas" | "editor" | "preview"
@@ -62,12 +88,13 @@ export default function App() {
       if (!containerRef.current) return;
       const rect = containerRef.current.getBoundingClientRect();
       if (isResizingSidebar.current) {
-        const newWidth = e.clientX - rect.left;
+        const newWidth = e.clientX - rect.left - MAIN_PAD;
         if (newWidth >= 220 && newWidth <= 500) {
           setSidebarWidth(newWidth);
         }
       } else if (isResizingEditor.current) {
-        const newWidth = e.clientX - rect.left - sidebarWidthRef.current - 6;
+        const newWidth =
+          e.clientX - rect.left - MAIN_PAD - sidebarWidthRef.current - RESIZER_W;
         if (newWidth >= 350) {
           setEditorWidth(newWidth);
         }
@@ -204,6 +231,8 @@ export default function App() {
       return;
     }
 
+    setGenerationIssues(null);
+
     try {
       const converterOptions = getConverterOptions();
 
@@ -211,6 +240,10 @@ export default function App() {
       const enabledSchemas = schemas.filter((s) => s.enabled);
       if (enabledSchemas.length === 0) {
         console.warn("No enabled schemas to generate");
+        setGenerationIssues({
+          message: "No schemas are enabled. Enable at least one schema to compose.",
+          details: [],
+        });
         return;
       }
 
@@ -225,6 +258,11 @@ export default function App() {
           }
         }),
       );
+
+      // Per-schema failures, in display order
+      const failures = enabledSchemas
+        .map((schema, idx) => ({ name: schema.name, error: results[idx]?.error }))
+        .filter((f) => f.error);
 
       // Check if at least one succeeded
       const successfulResults = results.filter((r) => r.success);
@@ -242,11 +280,26 @@ export default function App() {
         if (enabledSubgraphsMap.size > 0) {
           compose(enabledSubgraphsMap);
         }
+
+        if (failures.length > 0) {
+          setGenerationIssues({
+            message: `${failures.length} of ${enabledSchemas.length} schemas failed to convert. The supergraph was composed from the rest.`,
+            details: failures,
+          });
+        }
       } else {
-        console.error("All enabled schemas failed to convert");
+        console.error("All enabled schemas failed to convert", failures);
+        setGenerationIssues({
+          message: "All enabled schemas failed to convert.",
+          details: failures,
+        });
       }
     } catch (error) {
       console.error("Failed to generate subgraphs:", error);
+      setGenerationIssues({
+        message: "Failed to generate subgraphs.",
+        details: [{ name: "", error: error.message }],
+      });
     }
   }, [schemas, generateSubgraph, subgraphsMap, compose, getConverterOptions]);
 
@@ -288,80 +341,97 @@ export default function App() {
     [dismissSuggestion],
   );
 
+  const themeMeta = THEME_META[resolvedTheme] || THEME_META.system;
+
+  const previewTabs = [
+    { value: "editor", label: "Preview", icon: <Icon name="eye" size={14} /> },
+    ...(supergraphSDL
+      ? [
+          {
+            value: "visualize",
+            label: "Visualize",
+            icon: <Icon name="network" size={14} />,
+          },
+        ]
+      : []),
+  ];
+
   return (
     <ErrorBoundary>
       <div className="app-container">
         <header className="app-header">
-          <div className="header-content">
-            <h1>Subgraph Composer</h1>
-            <p>
-              Convert JSON Schemas to GraphQL Subgraphs & Compose Supergraphs
-            </p>
+          <div className="app-brand">
+            <span className="app-brand__mark" aria-hidden="true">
+              <Icon name="network" size={18} strokeWidth={2} />
+            </span>
+            <span className="app-brand__text">
+              <span className="app-brand__title">Subgraph Composer</span>
+              <span className="app-brand__subtitle">
+                JSON Schema → GraphQL supergraph
+              </span>
+            </span>
           </div>
-          <div className="header-stats">
-            {schemas.length > 0 && (
-              <>
-                <span>{schemas.length} schema(s)</span>
-                {compositionStats && (
-                  <span>
-                    {compositionStats.totalTypes} types,{" "}
-                    {compositionStats.totalFields} fields
-                  </span>
-                )}
-              </>
-            )}
-          </div>
-          <div className="header-actions">
-            <button
-              onClick={() => setShowSettings(!showSettings)}
-              className="btn btn-icon-lg"
-              title="Open settings"
-            >
-              ⚙️
-            </button>
+
+          <div className="app-header__spacer" />
+
+          {schemas.length > 0 && (
+            <div className="app-header__stats">
+              <Badge tone="neutral">
+                {schemas.length} schema{schemas.length === 1 ? "" : "s"}
+              </Badge>
+              {compositionStats && (
+                <Badge tone="brand">
+                  {compositionStats.totalTypes} types ·{" "}
+                  {compositionStats.totalFields} fields
+                </Badge>
+              )}
+            </div>
+          )}
+
+          <div className="app-header__actions">
+            <IconButton
+              icon={<Icon name={themeMeta.icon} size={16} />}
+              label={`${themeMeta.label} — click to change`}
+              onClick={cycleTheme}
+            />
+            <IconButton
+              icon={<Icon name="settings" size={16} />}
+              label="Open settings"
+              onClick={() => setShowSettings(true)}
+            />
           </div>
         </header>
+
+        {isMobile && (
+          <div className="mobile-tabs" role="group" aria-label="Views">
+            {[
+              { id: "schemas", label: "Schemas", icon: "layers" },
+              { id: "editor", label: "Editor", icon: "code" },
+              { id: "preview", label: "Preview", icon: "eye" },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                aria-pressed={mobileView === tab.id}
+                className={`mobile-tab ${mobileView === tab.id ? "active" : ""}`}
+                onClick={() => setMobileView(tab.id)}
+              >
+                <Icon name={tab.icon} size={14} />
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         <main
           className={`app-main ${isMobile ? "mobile-layout" : ""}`}
           ref={containerRef}
-          style={{
-            display: "flex",
-            flexDirection: isMobile ? "column" : "row",
-            width: "100%",
-            height: "100%",
-            position: "relative",
-          }}
         >
-          {isMobile && (
-            <div className="mobile-tabs">
-              <button
-                className={`tab-btn ${mobileView === "schemas" ? "active" : ""}`}
-                onClick={() => setMobileView("schemas")}
-              >
-                1. Schemas
-              </button>
-              <button
-                className={`tab-btn ${mobileView === "editor" ? "active" : ""}`}
-                onClick={() => setMobileView("editor")}
-              >
-                2. Editor
-              </button>
-              <button
-                className={`tab-btn ${mobileView === "preview" ? "active" : ""}`}
-                onClick={() => setMobileView("preview")}
-              >
-                3. Preview
-              </button>
-            </div>
-          )}
-
           <div
             className={`sidebar ${isMobile && mobileView !== "schemas" ? "mobile-hidden" : ""}`}
             style={{
               width: isMobile ? "100%" : sidebarWidth,
               flex: isMobile ? "1" : "none",
-              height: "100%",
             }}
           >
             <SchemaManager
@@ -383,20 +453,23 @@ export default function App() {
           </div>
 
           {!isMobile && (
-            <div className="resizer-col" onMouseDown={startResizeSidebar} />
+            <div
+              className="resizer-col"
+              onMouseDown={startResizeSidebar}
+              role="separator"
+              aria-orientation="vertical"
+            />
           )}
 
           <div
-            className={`editor-and-directives ${isMobile && mobileView !== "editor" ? "mobile-hidden" : ""}`}
+            className={`editor-column ${isMobile && mobileView !== "editor" ? "mobile-hidden" : ""}`}
             style={{
               display: isMobile && mobileView !== "editor" ? "none" : "flex",
-              flexDirection: "column",
-              height: "100%",
               width: isMobile ? "100%" : editorWidth,
               flex: isMobile ? "1" : "none",
             }}
           >
-            <div className="editor-section" style={{ flex: 1 }}>
+            <div className="editor-surface">
               {activeSchema ? (
                 <SchemaEditor
                   schema={activeSchema}
@@ -405,17 +478,21 @@ export default function App() {
                   isLoading={isLoading}
                 />
               ) : (
-                <div className="empty-state">
-                  <p>No schema selected</p>
-                  <button onClick={handleAddSchema} className="btn btn-primary">
-                    Add First Schema
-                  </button>
-                </div>
+                <EmptyState
+                  icon="file-text"
+                  title="No schema selected"
+                  hint="Add a schema to start composing your supergraph."
+                  action={
+                    <Button variant="primary" onClick={handleAddSchema}>
+                      Add your first schema
+                    </Button>
+                  }
+                />
               )}
             </div>
             {/* Federation Directive Suggestions */}
             {showSuggestions && suggestions.length > 0 && (
-              <div className="directives-panel">
+              <div className="directives-surface">
                 <DirectiveSuggester
                   suggestions={suggestions}
                   supergraphSdl={supergraphSDL}
@@ -428,127 +505,129 @@ export default function App() {
           </div>
 
           {!isMobile && (
-            <div className="resizer-col" onMouseDown={startResizeEditor} />
+            <div
+              className="resizer-col"
+              onMouseDown={startResizeEditor}
+              role="separator"
+              aria-orientation="vertical"
+            />
           )}
 
           <div
-            className={`editor-section ${isMobile && mobileView !== "preview" ? "mobile-hidden" : ""}`}
+            className={`preview-column ${isMobile && mobileView !== "preview" ? "mobile-hidden" : ""}`}
             style={{
               display: isMobile && mobileView !== "preview" ? "none" : "flex",
-              flex: 1,
-              minWidth: isMobile ? "100%" : 300,
             }}
           >
-            {/* Tab bar to switch between Preview, Visualize, and ER Diagram */}
-            <div
-              className="desktop-tabs"
-              style={{
-                display: "flex",
-                gap: 0,
-                borderBottom: "1px solid var(--color-border)",
-                background: "var(--color-bg-secondary)",
-                flexShrink: 0,
-              }}
-            >
-              <button
-                className={`tab-btn desktop-tab ${activeTab === "editor" ? "active" : ""}`}
-                onClick={() => setActiveTab("editor")}
-              >
-                Preview
-              </button>
-              {supergraphSDL && (
-                <button
-                  className={`tab-btn desktop-tab ${activeTab === "visualize" ? "active" : ""}`}
-                  onClick={() => setActiveTab("visualize")}
-                >
-                  Visualize
-                </button>
-              )}
+            <div className="preview-toolbar">
+              <Tabs
+                items={previewTabs}
+                value={activeTab}
+                onChange={setActiveTab}
+                ariaLabel="Preview views"
+              />
             </div>
 
-            {activeTab === "editor" ? (
-              <>
-                {/* Subgraph Editor for the active subgraph with SDL/Stats */}
-                {subgraphs && subgraphs.length > 0 ? (
-                  <SubgraphEditor
-                    subgraph={{
-                      name: activeSchema?.name || "Subgraph 1",
-                      content: subgraphs[0].sdl || "",
-                    }}
-                    onUpdate={(_content) => {
-                      /* TODO: implement subgraph update logic */
-                    }}
-                    isLoading={isLoading}
-                    sdl={supergraphSDL}
-                    stats={compositionStats}
-                    errors={compositionErrors}
-                    schemas={schemas}
-                    subgraphCount={subgraphs.length}
-                  />
-                ) : (
-                  <div
-                    className="schema-editor"
-                    style={{
-                      height: "100%",
-                      display: "flex",
-                      flexDirection: "column",
-                      justifyContent: "center",
-                      alignItems: "center",
-                      background: "white",
-                      borderRadius: "var(--radius-md)",
-                      boxShadow: "var(--shadow-sm)",
-                      border: "1px solid var(--color-border)",
-                    }}
-                  >
-                    <div className="editor-header">
-                      <div className="editor-title">Subgraph Preview</div>
-                    </div>
-                    <div className="empty-state">
-                      <p>Click "Generate" to create a subgraph</p>
-                    </div>
+            <div className="preview-body">
+              {generationIssues && (
+                <div className="generation-banner" role="alert">
+                  <span className="generation-banner__icon">
+                    <Icon name="alert-triangle" size={15} />
+                  </span>
+                  <div className="generation-banner__body">
+                    <strong>{generationIssues.message}</strong>
+                    {generationIssues.details?.length > 0 && (
+                      <ul className="generation-banner__list">
+                        {generationIssues.details.map((d, i) => (
+                          <li key={i}>
+                            {d.name && <code>{d.name}</code>} {d.error}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
-                )}
-              </>
-            ) : activeTab === "visualize" ? (
-              <Suspense
-                fallback={
-                  <div className="empty-state">Loading ER diagram...</div>
-                }
-              >
-                <ERDiagramPanel
-                  supergraphSDL={supergraphSDL}
-                  schemas={schemas}
-                  typeSources={typeSources}
-                />
-              </Suspense>
-            ) : (
-              <div />
-            )}
+                  <IconButton
+                    icon={<Icon name="x" size={13} />}
+                    label="Dismiss generation errors"
+                    size="sm"
+                    onClick={() => setGenerationIssues(null)}
+                  />
+                </div>
+              )}
+
+              {activeTab === "editor" ? (
+                <>
+                  {/* Subgraph Editor for the active subgraph with SDL/Stats */}
+                  {subgraphs && subgraphs.length > 0 ? (
+                    <SubgraphEditor
+                      subgraph={{
+                        name: activeSchema?.name || "Subgraph 1",
+                        content: subgraphs[0].sdl || "",
+                      }}
+                      onUpdate={(_content) => {
+                        /* TODO: implement subgraph update logic */
+                      }}
+                      isLoading={isLoading}
+                      sdl={supergraphSDL}
+                      stats={compositionStats}
+                      errors={compositionErrors}
+                      schemas={schemas}
+                      subgraphCount={subgraphs.length}
+                    />
+                  ) : (
+                    <EmptyState
+                      icon="zap"
+                      title="Ready to compose"
+                      hint="Convert your schemas into a unified GraphQL supergraph."
+                    />
+                  )}
+                </>
+              ) : activeTab === "visualize" ? (
+                <Suspense
+                  fallback={
+                    <EmptyState icon="loader" title="Loading diagram…" />
+                  }
+                >
+                  <ERDiagramPanel
+                    supergraphSDL={supergraphSDL}
+                    schemas={schemas}
+                    typeSources={typeSources}
+                  />
+                </Suspense>
+              ) : (
+                <div />
+              )}
+            </div>
           </div>
         </main>
 
         <footer className="app-footer">
-          <p>
-            Powered by <code>@json-schema-x-graphql/core</code> & graphql-editor
-          </p>
+          <span>
+            Powered by <code>@json-schema-x-graphql/core</code> &amp;
+            graphql-editor
+          </span>
         </footer>
 
         {/* Settings Modal */}
-        {showSettings && (
-          <div className="modal-overlay" onClick={() => setShowSettings(false)}>
-            <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-              <SettingsPanel
-                settings={settings}
-                onUpdateSetting={updateSetting}
-                onUpdateSettings={updateSettings}
-                onSaveSettings={saveSettings}
-                onResetDefaults={resetToDefaults}
-                isDirty={isDirty}
-                onClose={() => setShowSettings(false)}
-              />
-            </div>
-          </div>
-        )}
+        <Modal
+          open={showSettings}
+          onClose={() => setShowSettings(false)}
+          title="Settings"
+          width="lg"
+          className="settings-modal"
+        >
+          <SettingsPanel
+            settings={settings}
+            onUpdateSetting={updateSetting}
+            onUpdateSettings={updateSettings}
+            onSaveSettings={saveSettings}
+            onResetDefaults={resetToDefaults}
+            isDirty={isDirty}
+            onClose={() => setShowSettings(false)}
+            theme={theme}
+            onThemeChange={setTheme}
+          />
+        </Modal>
       </div>
     </ErrorBoundary>
   );

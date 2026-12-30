@@ -18,6 +18,13 @@ import {
   exportD2Diagram,
 } from "../lib/erDiagramParser.js";
 import ERDiagramNode from "./ERDiagramNode.jsx";
+import { useResolvedTheme } from "../hooks/useResolvedTheme.js";
+import {
+  Button,
+  SegmentedControl,
+  EmptyState,
+  Icon,
+} from "./ui/index.js";
 
 // Self-loop edge for @requires intra-node connections.
 // ReactFlow collapses edges where source === target to zero length;
@@ -50,6 +57,16 @@ const edgeTypes = {
   selfConnecting: SelfConnectingEdge,
 };
 
+const VIEW_MODE_OPTIONS = [
+  { value: "diagram", label: "Diagram" },
+  { value: "mermaid", label: "Mermaid" },
+];
+
+const MERMAID_VIEW_OPTIONS = [
+  { value: "preview", label: "Preview" },
+  { value: "code", label: "Code" },
+];
+
 export default function ERDiagramPanel({
   supergraphSDL,
   schemas,
@@ -59,6 +76,8 @@ export default function ERDiagramPanel({
     typeof process !== "undefined" &&
     process.env &&
     process.env.NODE_ENV === "test";
+
+  const resolvedTheme = useResolvedTheme();
 
   const [viewMode, setViewMode] = useState("diagram"); // "diagram" | "mermaid"
   const [mermaidViewMode, setMermaidViewMode] = useState(
@@ -86,7 +105,7 @@ export default function ERDiagramPanel({
                 type: MarkerType.ArrowClosed,
                 width: 12,
                 height: 12,
-                color: e.style?.stroke || "#999",
+                color: e.style?.stroke || "currentColor",
               }
             : undefined,
           markerStart: e.markerStart
@@ -94,7 +113,7 @@ export default function ERDiagramPanel({
                 type: MarkerType.ArrowClosed,
                 width: 12,
                 height: 12,
-                color: e.style?.stroke || "#999",
+                color: e.style?.stroke || "currentColor",
               }
             : undefined,
         })),
@@ -108,7 +127,7 @@ export default function ERDiagramPanel({
     }
   }, [erData, setNodes, setEdges]);
 
-  // Dynamic visual mermaid rendering
+  // Dynamic visual mermaid rendering — theme follows the resolved app scheme
   useEffect(() => {
     if (
       isTest ||
@@ -124,9 +143,9 @@ export default function ERDiagramPanel({
         const mermaid = (await import("mermaid")).default;
         mermaid.initialize({
           startOnLoad: false,
-          theme: "dark",
+          theme: resolvedTheme === "dark" ? "dark" : "neutral",
           securityLevel: "loose",
-          fontFamily: "Arial, sans-serif",
+          fontFamily: "Figtree, sans-serif",
           fontSize: 14,
         });
 
@@ -141,7 +160,7 @@ export default function ERDiagramPanel({
     };
 
     renderDiagram();
-  }, [viewMode, mermaidViewMode, mermaidText, isTest]);
+  }, [viewMode, mermaidViewMode, mermaidText, isTest, resolvedTheme]);
 
   const handleExportD2 = useCallback(() => {
     exportD2Diagram(erData, "federation-er-diagram.d2");
@@ -177,66 +196,45 @@ export default function ERDiagramPanel({
   return (
     <div className="er-diagram-panel">
       <div className="er-diagram-toolbar">
-        <div
-          style={{
-            display: "flex",
-            gap: "var(--spacing-md)",
-            alignItems: "center",
-          }}
-        >
-          <div className="er-diagram-toggle-group">
-            <button
-              className={`er-diagram-toggle-btn ${viewMode === "diagram" ? "active" : ""}`}
-              onClick={() => setViewMode("diagram")}
-              title="Show interactive ER diagram"
-            >
-              Diagram
-            </button>
-            <button
-              className={`er-diagram-toggle-btn ${viewMode === "mermaid" ? "active" : ""}`}
-              onClick={() => setViewMode("mermaid")}
-              title="Show Mermaid visualization"
-            >
-              Mermaid
-            </button>
-          </div>
+        <div className="er-diagram-toolbar__group">
+          <SegmentedControl
+            options={VIEW_MODE_OPTIONS}
+            value={viewMode}
+            onChange={setViewMode}
+            ariaLabel="ER diagram view"
+          />
 
           {viewMode === "mermaid" && mermaidText && (
-            <div className="er-diagram-toggle-group">
-              <button
-                className={`er-diagram-toggle-btn ${mermaidViewMode === "preview" ? "active" : ""}`}
-                onClick={() => setMermaidViewMode("preview")}
-                title="Show visual preview"
-              >
-                Preview
-              </button>
-              <button
-                className={`er-diagram-toggle-btn ${mermaidViewMode === "code" ? "active" : ""}`}
-                onClick={() => setMermaidViewMode("code")}
-                title="Show raw Mermaid code"
-              >
-                Code
-              </button>
-            </div>
+            <SegmentedControl
+              options={MERMAID_VIEW_OPTIONS}
+              value={mermaidViewMode}
+              onChange={setMermaidViewMode}
+              size="sm"
+              ariaLabel="Mermaid view mode"
+            />
           )}
         </div>
 
         {hasData && (
-          <div style={{ display: "flex", gap: "8px" }}>
-            <button
-              className="er-diagram-export-btn"
+          <div className="er-diagram-toolbar__actions">
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={<Icon name="download" size={13} />}
               onClick={handleExport}
               title="Export Mermaid ER diagram"
             >
               Export Mermaid
-            </button>
-            <button
-              className="er-diagram-export-btn"
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={<Icon name="download" size={13} />}
               onClick={handleExportD2}
               title="Export D2 UML diagram"
             >
               Export D2
-            </button>
+            </Button>
           </div>
         )}
       </div>
@@ -252,87 +250,63 @@ export default function ERDiagramPanel({
               nodeTypes={nodeTypes}
               edgeTypes={edgeTypes}
               fitView
-              colorMode="dark"
+              colorMode={resolvedTheme}
               attributionPosition="bottom-right"
             >
               <Background variant="dots" gap={12} size={1} />
-              <Controls />
+              <Controls showInteractive={false} />
               <MiniMap nodeStrokeWidth={3} zoomable pannable />
               {/* Subgraph swimlanes overlay */}
               <SubgraphSwimlanes subgraphs={erData.subgraphs} />
             </ReactFlow>
           ) : (
-            <div className="er-diagram-empty">
-              <p>No supergraph available. Generate subgraphs first.</p>
-            </div>
+            <EmptyState
+              icon="network"
+              title="No supergraph available"
+              hint="Generate subgraphs first."
+              className="er-diagram-empty"
+            />
           )
         ) : (
-          <div
-            className="er-diagram-mermaid"
-            style={{
-              height: "100%",
-              width: "100%",
-              boxSizing: "border-box",
-              padding: "var(--spacing-md)",
-              display: "flex",
-              flexDirection: "column",
-            }}
-          >
+          <div className="er-diagram-mermaid">
             {mermaidText ? (
               mermaidViewMode === "preview" ? (
                 mermaidRenderError ? (
-                  <div className="er-diagram-empty">
-                    <p>
-                      Failed to visually render Mermaid diagram. See the Mermaid
-                      Code view.
-                    </p>
-                  </div>
+                  <EmptyState
+                    icon="alert-triangle"
+                    title="Failed to visually render Mermaid diagram"
+                    hint="See the Mermaid Code view."
+                  />
                 ) : (
                   <div
                     className="mermaid-rendered-container"
-                    style={{
-                      flex: 1,
-                      overflow: "auto",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      background: "#f9fafb",
-                      border: "1px solid var(--color-border)",
-                      borderRadius: "var(--radius-md)",
-                      padding: "var(--spacing-md)",
-                    }}
                     dangerouslySetInnerHTML={{
                       __html:
                         svgContent ||
-                        "<div style='color: var(--color-text-light)'>Rendering diagram...</div>",
+                        '<div class="mermaid-rendering">Rendering diagram…</div>',
                     }}
                   />
                 )
               ) : (
-                <div
-                  style={{
-                    flex: 1,
-                    display: "flex",
-                    flexDirection: "column",
-                    minHeight: 0,
-                  }}
-                >
-                  <pre className="er-diagram-mermaid-code" style={{ flex: 1 }}>
-                    {mermaidText}
-                  </pre>
-                  <button
-                    className="er-diagram-copy-btn"
+                <div className="er-diagram-mermaid-code-wrap">
+                  <pre className="er-diagram-mermaid-code">{mermaidText}</pre>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={<Icon name="copy" size={13} />}
                     onClick={() => navigator.clipboard?.writeText(mermaidText)}
-                    style={{ marginTop: "var(--spacing-sm)" }}
+                    className="er-diagram-copy-btn"
                   >
-                    Copy to Clipboard
-                  </button>
+                    Copy to clipboard
+                  </Button>
                 </div>
               )
             ) : (
-              <div className="er-diagram-empty">
-                <p>No supergraph available. Generate subgraphs first.</p>
-              </div>
+              <EmptyState
+                icon="network"
+                title="No supergraph available"
+                hint="Generate subgraphs first."
+              />
             )}
           </div>
         )}

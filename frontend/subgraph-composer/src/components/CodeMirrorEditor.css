@@ -1,0 +1,178 @@
+/* ============================================================
+   JSON editor (vanilla-jsoneditor) theme mapping.
+
+   The bundled `jse-theme-dark.css` defines all --jse-* variables
+   on `.jse-theme-dark`. We override every one of them here with
+   Figtree design tokens (which are light-dark aware), so the
+   editor follows the app theme automatically.
+
+   Specificity: `.ds-json-editor.jse-theme-dark` (0,2,0) beats the
+   theme's single-class selector (0,1,0) regardless of bundle order.
+   ============================================================ */
+
+.ds-json-editor.jse-theme-dark {
+  --jse-background-color: var(--color-background-code);
+  --jse-main-background: var(--color-background-code);
+  --jse-panel-background: var(--color-background-card);
+  --jse-panel-background-border: var(--color-border);
+  --jse-panel-border: var(--color-border);
+  --jse-main-border: 1px solid var(--color-border);
+
+  /* Text & syntax */
+  --jse-text-color: var(--color-code-text);
+  --jse-text-color-inverse: var(--color-text-tertiary);
+  --jse-menu-color: var(--color-text-primary);
+  --jse-key-color: var(--color-code-keyword);
+  --jse-value-color: var(--color-code-text);
+  --jse-value-color-boolean: var(--color-code-function);
+  --jse-value-color-null: var(--color-code-comment);
+  --jse-value-color-number: var(--color-code-number);
+  --jse-value-color-string: var(--color-code-string);
+  --jse-value-color-url: var(--color-brand);
+  --jse-delimiter-color: var(--color-code-punctuation);
+
+  /* Interaction states */
+  --jse-active-line-background-color: var(--color-overlay-hover);
+  --jse-hover-background-color: var(--color-overlay-hover);
+  --jse-selection-background-color: var(--color-brand-muted);
+  --jse-selection-background-inactive-color: var(--color-accent-muted);
+  --jse-edit-outline: none;
+
+  /* Links & theme color */
+  --jse-theme-color: var(--color-brand);
+  --jse-theme-color-highlight: var(--color-brand-hover);
+  --jse-a-color: var(--color-brand);
+  --jse-a-color-highlight: var(--color-brand-hover);
+
+  /* Buttons */
+  --jse-button-background: var(--color-accent);
+  --jse-button-color: var(--color-on-accent);
+  --jse-button-background-highlight: var(--color-accent-hover);
+  --jse-button-secondary-background: var(--color-background-card);
+  --jse-button-secondary-color: var(--color-text-primary);
+  --jse-button-secondary-background-highlight: var(--color-background-hover);
+  --jse-button-secondary-background-disabled: var(--color-background-inset);
+
+  /* Inputs & navigation */
+  --jse-input-background: var(--color-background-card);
+  --jse-input-border: 1px solid var(--color-border-strong);
+  --jse-navigation-bar-background: var(--color-background-subtle);
+  --jse-navigation-bar-background-highlight: var(--color-background-hover);
+  --jse-navigation-bar-dropdown-color: var(--color-text-primary);
+  --jse-svelte-select-background: var(--color-background-card);
+  --jse-svelte-select-border: 1px solid var(--color-border-strong);
+
+  /* Modals, tooltips, menus */
+  --jse-modal-background: var(--color-background-popover);
+  --jse-modal-code-background: var(--color-background-code);
+  --jse-modal-overlay-background: var(--color-overlay);
+  --jse-tooltip-background: var(--color-background-popover);
+  --jse-tooltip-color: var(--color-text-primary);
+  --jse-tooltip-border: 1px solid var(--color-border);
+  --jse-tooltip-action-button-background: var(--color-accent);
+  --jse-tooltip-action-button-color: var(--color-on-accent);
+  --jse-context-menu-background: var(--color-background-popover);
+  --jse-context-menu-background-highlight: var(--color-background-hover);
+  --jse-context-menu-color: var(--color-text-primary);
+  --jse-context-menu-pointer-background: var(--color-background-popover);
+  --jse-context-menu-pointer-background-highlight: var(--color-background-hover);
+  --jse-context-menu-pointer-color: var(--color-text-primary);
+  --jse-context-menu-separator-color: var(--color-border);
+
+  /* Tree / table affordances */
+  --jse-collapsed-items-background-color: var(--color-background-inset);
+  --jse-collapsed-items-link-color: var(--color-brand);
+  --jse-collapsed-items-link-color-highlight: var(--color-brand-hover);
+  --jse-collapsed-items-selected-background-color: var(--color-accent-muted);
+  --jse-color-picker-background: var(--color-background-popover);
+  --jse-color-picker-border-box-shadow: 0 0 0 1px var(--color-border);
+  --jse-panel-color: var(--color-text-primary);
+  --jse-panel-color-readonly: var(--color-text-tertiary);
+  --jse-panel-button-background-highlight: var(--color-background-hover);
+  --jse-panel-button-color-highlight: var(--color-text-primary);
+  --jse-table-header-background: var(--color-background-subtle);
+  --jse-table-header-background-highlight: var(--color-background-hover);
+  --jse-table-row-odd-background: var(--color-background-card);
+  --jse-tag-background: var(--color-accent-muted);
+  --jse-tag-color: var(--color-text-secondary);
+
+  /* Search */
+  --jse-search-match-background-color: var(--color-warning-muted);
+  --jse-search-match-color: var(--color-warning);
+  --jse-search-match-outline: 1px solid var(--color-warning);
+  --jse-search-match-active-color: var(--color-on-warning);
+  --jse-search-match-active-background-color: var(--color-warning);
+  --jse-search-match-active-outline: 1px solid var(--color-warning);
+}
+
+/* Surface + typography for the editor wrapper */
+.ds-json-editor {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-background-code);
+  font-family: var(--font-mono);
+}
+
+/* Blend the editor chrome into the card surface */
+.ds-json-editor .jse-main-outer {
+  background: var(--color-background-code);
+}
+
+/* Navigator + mode-row chrome — restyle from the library's brand-blue bars
+   to calm surfaces with segmented-style mode buttons.
+
+   vanilla-jsoneditor injects its svelte-scoped styles at runtime, and those
+   selectors carry scope classes that out-specify plain overrides regardless
+   of bundle order. `!important` is used deliberately and narrowly here —
+   this is vendor-chrome overriding, not app styling. */
+.ds-json-editor.jse-theme-dark .jse-navigation-bar {
+  background: var(--color-background-subtle) !important;
+  border-bottom: var(--border-width) solid var(--color-border) !important;
+}
+
+/* Mode row (text/tree/table + tool icons) — the library paints this with
+   --jse-theme-color; retune it to the subtle surface. */
+.ds-json-editor.jse-theme-dark .jse-menu {
+  background: var(--color-background-subtle) !important;
+  border-bottom: var(--border-width) solid var(--color-border) !important;
+}
+
+.ds-json-editor.jse-theme-dark .jse-menu button {
+  color: var(--color-text-secondary) !important;
+  border-radius: var(--radius-xs);
+}
+
+.ds-json-editor.jse-theme-dark .jse-menu button:hover {
+  background: var(--color-overlay-hover) !important;
+  color: var(--color-text-primary) !important;
+}
+
+.ds-json-editor.jse-theme-dark .jse-menu .jse-group-button.jse-selected {
+  background: var(--color-background-card) !important;
+  color: var(--color-text-primary) !important;
+  box-shadow: var(--shadow-xs) !important;
+}
+
+.ds-json-editor.jse-theme-dark .jse-navigation-bar-button {
+  background: transparent !important;
+  color: var(--color-text-secondary) !important;
+  border-radius: var(--radius-xs);
+}
+
+.ds-json-editor.jse-theme-dark .jse-navigation-bar-button:hover {
+  background: var(--color-overlay-hover) !important;
+  color: var(--color-text-primary) !important;
+}
+
+.ds-json-editor.jse-theme-dark .jse-navigation-bar-button.jse-selected {
+  background: var(--color-background-card) !important;
+  color: var(--color-text-primary) !important;
+  box-shadow: var(--shadow-xs) !important;
+}
+
+.ds-json-editor .jse-buttons-group button,
+.ds-json-editor .jse-context-menu-root {
+  border-radius: var(--radius-sm);
+}
