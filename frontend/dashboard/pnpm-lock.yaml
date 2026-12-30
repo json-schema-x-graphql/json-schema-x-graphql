@@ -124,8 +124,8 @@ importers:
         specifier: ^4.0.3
         version: 4.0.3
       html-to-image:
-        specifier: 2.3.5
-        version: 2.3.5
+        specifier: 2.3.22
+        version: 2.3.22
       jq-web:
         specifier: ^0.6.2
         version: 0.6.2
@@ -296,11 +296,11 @@ importers:
         specifier: ^8.77.0
         version: 8.79.0(eslint@10.17.0(jiti@2.7.0))(typescript@7.1.2)
       ajv:
-        specifier: ^8.17.1
-        version: 8.20.0
+        specifier: ^8.21.0
+        version: 8.21.0
       ajv-formats:
         specifier: ^3.0.1
-        version: 3.0.1(ajv@8.20.0)
+        version: 3.0.1(ajv@8.21.0)
       core-types-graphql:
         specifier: ^3.0.0
         version: 3.0.0
@@ -4293,8 +4293,8 @@ packages:
   ajv@6.15.0:
     resolution: {integrity: sha512-fgFx7Hfoq60ytK2c7DhnF8jIvzYgOMxfugjLOSMHjLIPgenqa7S7oaagATUq99mV6IYvN2tRmC0wnTYX6iPbMw==}
 
-  ajv@8.20.0:
-    resolution: {integrity: sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA==}
+  ajv@8.21.0:
+    resolution: {integrity: sha512-Eyl0v5TPG03C86vR1zCZ0FWzVkgnLBKhjRcw9UgatB4nKgQtjdyJkfz2ZZtELcr8Mi/8hYgaHs8dDN5vRkwgTA==}
 
   alien-signals@3.2.1:
     resolution: {integrity: sha512-I8FjmltrfnDFoZedi5CG8DghVYNhzb/Ijluz7tCSJH0xpd0484Kowhbb1XDYOxfJpU1p5wnM2X54dA+IfGyD1g==}
@@ -5705,6 +5705,9 @@ packages:
   fast-deep-equal@3.1.3:
     resolution: {integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==}
 
+  fast-deep-equal@3.1.5:
+    resolution: {integrity: sha512-FtbypQDYF6ec2oKHa0VSv9i/6OLyorn5YhL0q72e4VVu8Inec6UaCbRBhvEVluXXr6JO3Y/612ajh9VnS1N2wQ==}
+
   fast-diff@1.3.0:
     resolution: {integrity: sha512-VxPP4NqbUjj6MaAOafWeUn2cXWLcCtljklUtZf0Ind4XQ+QPtmA0b18zZy0jIQx+ExRVCR/ZQpBmik5lXshNsw==}
 
@@ -6275,8 +6278,8 @@ packages:
   html-to-image@1.11.13:
     resolution: {integrity: sha512-cuOPoI7WApyhBElTTb9oqsawRvZ0rHhaHwghRLlTuffoD1B2aDemlCruLeZrUIIdvG7gs9xeELEPm6PhuASqrg==}
 
-  html-to-image@2.3.5:
-    resolution: {integrity: sha512-tu3wuiJuIF3NWxzHmS41K1Ba1d31nMZDrscolIockQ4Ex0xiA7GTJQofUDnppz8IQSGxrLnBITN3Na3ToMNCxA==}
+  html-to-image@2.3.22:
+    resolution: {integrity: sha512-Ikd3V8Y5kMPnbvXOjMQVj2+kwWk50bxYbyLQpDCJbHSngalnKPf9JEXmswmaPq1k0w2uGvLo8m8MAg+92WJQEA==}
 
   html-url-attributes@3.0.1:
     resolution: {integrity: sha512-ol6UPyBWqsrO6EJySPz2O7ZSr856WDrEzM5zMqp+FJJLGMW35cLYmmZnl0vztAZxRUoNZJFTCohfjuIJ8I4QBQ==}
@@ -6850,6 +6853,7 @@ packages:
   json-2-csv@5.8.0:
     resolution: {integrity: sha512-a6upJJ+9PAGE1TPRodskuA3JhcFvybjiTgTX9IX3wTcDvZicvgTjCnNrJPFs0I0iwcQk7cUOlGQD1z0vhMWDqQ==}
     engines: {node: '>= 20.19.0'}
+    deprecated: 'SECURITY ADVISORY: Please upgrade to 5.8.1 or later as soon as possible.'
 
   json-bigint-patch@0.0.9:
     resolution: {integrity: sha512-MEFOCz8t2akr/0UfKYlQUuZpufqWA+ZAbtBh7iRXztpRoyvDozejCJm6PNqO2Br4zgXrUJ+pdTG/jCXFf4ZTnQ==}
@@ -10882,7 +10886,7 @@ snapshots:
       '@graphql-tools/utils': 12.1.0(graphql@17.1.0)
       '@graphql-yoga/render-graphiql': 6.2.0(graphql-yoga@6.2.1(graphql@17.1.0))
       '@whatwg-node/promise-helpers': 2.0.2
-      ajv: 8.20.0
+      ajv: 8.21.0
       change-case: 4.1.2
       cosmiconfig: 10.0.1
       dotenv: 18.0.10
@@ -12720,8 +12724,8 @@ snapshots:
       '@graphql-tools/utils': 12.1.0(graphql@17.1.0)
       '@json-schema-tools/meta-schema': 1.8.3
       '@whatwg-node/fetch': 0.12.1
-      ajv: 8.20.0
-      ajv-formats: 3.0.1(ajv@8.20.0)
+      ajv: 8.21.0
+      ajv-formats: 3.0.1(ajv@8.21.0)
       dset: 3.1.4
       graphql: 17.1.0
       graphql-compose: 9.3.1(graphql@17.1.0)
@@ -15192,17 +15196,17 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  ajv-formats@3.0.1(ajv@8.20.0):
+  ajv-formats@3.0.1(ajv@8.21.0):
     optionalDependencies:
-      ajv: 8.20.0
+      ajv: 8.21.0
 
   ajv-keywords@3.5.2(ajv@6.15.0):
     dependencies:
       ajv: 6.15.0
 
-  ajv-keywords@5.1.0(ajv@8.20.0):
+  ajv-keywords@5.1.0(ajv@8.21.0):
     dependencies:
-      ajv: 8.20.0
+      ajv: 8.21.0
       fast-deep-equal: 3.1.3
 
   ajv@6.15.0:
@@ -15212,9 +15216,9 @@ snapshots:
       json-schema-traverse: 0.4.1
       uri-js: 4.4.1
 
-  ajv@8.20.0:
+  ajv@8.21.0:
     dependencies:
-      fast-deep-equal: 3.1.3
+      fast-deep-equal: 3.1.5
       fast-uri: 3.1.9
       json-schema-traverse: 1.0.0
       require-from-string: 2.0.2
@@ -16797,6 +16801,8 @@ snapshots:
 
   fast-deep-equal@3.1.3: {}
 
+  fast-deep-equal@3.1.5: {}
+
   fast-diff@1.3.0: {}
 
   fast-glob@3.3.1:
@@ -17454,7 +17460,7 @@ snapshots:
 
   html-to-image@1.11.13: {}
 
-  html-to-image@2.3.5: {}
+  html-to-image@2.3.22: {}
 
   html-url-attributes@3.0.1: {}
 
@@ -20225,9 +20231,9 @@ snapshots:
   schema-utils@4.8.7(webpack@5.106.2(lightningcss@1.33.0)(postcss@8.5.35)):
     dependencies:
       '@types/json-schema': 7.0.15
-      ajv: 8.20.0
-      ajv-formats: 3.0.1(ajv@8.20.0)
-      ajv-keywords: 5.1.0(ajv@8.20.0)
+      ajv: 8.21.0
+      ajv-formats: 3.0.1(ajv@8.21.0)
+      ajv-keywords: 5.1.0(ajv@8.21.0)
     optionalDependencies:
       webpack: 5.106.2(lightningcss@1.33.0)(postcss@8.5.35)
 
