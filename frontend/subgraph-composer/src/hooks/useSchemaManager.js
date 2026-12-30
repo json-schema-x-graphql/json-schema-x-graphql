@@ -3,31 +3,44 @@ import { useState, useCallback, useEffect } from "react";
 const STORAGE_KEY = "subgraph-composer-schemas";
 const ACTIVE_ID_KEY = "subgraph-composer-active-schema-id";
 
-export function useSchemaManager() {
-  const [schemas, setSchemas] = useState([]);
-  const [activeSchemaId, setActiveSchemaId] = useState(null);
-
-  // Load from localStorage on mount
-  useEffect(() => {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    const storedActiveId = localStorage.getItem(ACTIVE_ID_KEY);
-    if (stored) {
-      try {
-        const parsed = JSON.parse(stored);
-        setSchemas(parsed);
-        if (parsed.length > 0) {
-          // Restore activeSchemaId if present and valid, else default to first
-          if (storedActiveId && parsed.some((s) => s.id === storedActiveId)) {
-            setActiveSchemaId(storedActiveId);
-          } else {
-            setActiveSchemaId(parsed[0].id);
-          }
-        }
-      } catch (error) {
-        console.error("Failed to load schemas from localStorage:", error);
-      }
+// Hydrate synchronously (lazy useState initializers) so consumers like App's
+// template-seeding effect see the restored schemas on the first render instead
+// of racing a mount-time effect.
+function readStoredSchemas() {
+  const stored = localStorage.getItem(STORAGE_KEY);
+  if (!stored) return [];
+  try {
+    const parsed = JSON.parse(stored);
+    if (!Array.isArray(parsed)) {
+      console.error(
+        "Failed to load schemas from localStorage: expected an array",
+      );
+      return [];
     }
-  }, []);
+    return parsed;
+  } catch (error) {
+    console.error("Failed to load schemas from localStorage:", error);
+    return [];
+  }
+}
+
+function readStoredActiveId(schemas) {
+  const storedActiveId = localStorage.getItem(ACTIVE_ID_KEY);
+  if (schemas.length > 0) {
+    // Restore activeSchemaId if present and valid, else default to first
+    if (storedActiveId && schemas.some((s) => s.id === storedActiveId)) {
+      return storedActiveId;
+    }
+    return schemas[0].id;
+  }
+  return null;
+}
+
+export function useSchemaManager() {
+  const [schemas, setSchemas] = useState(readStoredSchemas);
+  const [activeSchemaId, setActiveSchemaId] = useState(() =>
+    readStoredActiveId(readStoredSchemas()),
+  );
 
   // Save to localStorage whenever schemas or activeSchemaId change
   useEffect(() => {
