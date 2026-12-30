@@ -26,6 +26,9 @@ pub struct OperationField {
     pub description: Option<String>,
     pub arguments: Vec<OperationArgument>,
     pub deprecated: Option<String>, // deprecation reason
+    /// Declarative `x-rest-binding` metadata, retained verbatim for
+    /// compile-time extraction. Never affects generated SDL.
+    pub rest_binding: Option<JsonValue>,
 }
 
 /// Container for all operation types.
@@ -96,12 +99,21 @@ fn parse_operation_group(group: Option<&JsonValue>) -> Vec<OperationField> {
                     .or_else(|| field_config.get("arguments")),
             );
 
+            // Retain `x-rest-binding` verbatim (object only, mirroring the
+            // Node engine) so compile-time extraction can consume it; it
+            // never affects generated SDL.
+            let rest_binding = field_config
+                .get("x-rest-binding")
+                .filter(|v| v.is_object())
+                .cloned();
+
             Some(OperationField {
                 name: name.clone(),
                 graphql_type,
                 description,
                 arguments,
                 deprecated,
+                rest_binding,
             })
         })
         .collect()
@@ -425,6 +437,7 @@ mod tests {
                 default_value: None,
             }],
             deprecated: None,
+            rest_binding: None,
         }];
         let sdl = generate_operation_type("Query", &fields, "").unwrap();
         assert!(sdl.contains("type Query {"));
@@ -432,6 +445,54 @@ mod tests {
         assert!(sdl.contains("id: ID!"));
         assert!(sdl.contains("): User"));
         assert!(sdl.contains("Get a user by ID"));
+    }
+
+    #[test]
+    fn test_rest_binding_is_retained_without_changing_sdl() {
+        let binding = json!({
+            "method": "GET",
+            "path": "/search",
+            "params": { "q": "{args.q}", "format": "json" },
+            "responseMapping": { "latitude": "lat" },
+            "timeoutMs": 5000,
+            "maxResponseBytes": 1048576
+        });
+        let annotated = json!({
+            "x-graphql-operations": {
+                "queries": {
+                    "search": {
+                        "type": "[SearchResult!]!",
+                        "args": { "q": { "type": "String!" } },
+                        "x-rest-binding": binding
+                    }
+                }
+            }
+        });
+        let unannotated = json!({
+            "x-graphql-operations": {
+                "queries": {
+                    "search": {
+                        "type": "[SearchResult!]!",
+                        "args": { "q": { "type": "String!" } }
+                    }
+                }
+            }
+        });
+
+        let parsed = parse_operations(&annotated);
+        assert_eq!(parsed.queries.len(), 1);
+        assert_eq!(parsed.queries[0].rest_binding.as_ref(), Some(&binding));
+        assert_eq!(
+            generate_operations_sdl(&parsed, ""),
+            generate_operations_sdl(&parse_operations(&unannotated), ""),
+            "x-rest-binding must not change generated SDL"
+        );
+
+        // A non-object binding is ignored, mirroring the Node engine.
+        let mut malformed = annotated.clone();
+        malformed["x-graphql-operations"]["queries"]["search"]["x-rest-binding"] =
+            JsonValue::String("/search".to_string());
+        assert_eq!(parse_operations(&malformed).queries[0].rest_binding, None);
     }
 
     #[test]
@@ -450,6 +511,7 @@ mod tests {
                 description: None,
                 arguments: vec![],
                 deprecated: None,
+                rest_binding: None,
             }],
             mutations: vec![],
             subscriptions: vec![],
@@ -509,6 +571,7 @@ mod tests {
             description: None,
             arguments: vec![],
             deprecated: Some("use \"other\" instead".to_string()),
+            rest_binding: None,
         }];
         let sdl = generate_operation_type("Query", &fields, "").unwrap();
         assert!(sdl.contains("@deprecated(reason: \"use \\\"other\\\" instead\")"));

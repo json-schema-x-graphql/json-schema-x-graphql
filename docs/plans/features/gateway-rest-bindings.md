@@ -1,7 +1,7 @@
 # Declarative `x-rest-binding` Metadata + Generic RESTOrchestrationEngine (#174)
 
 - Issue: [#174 — Feature: Declarative REST-to-GraphQL Operation Mappings (x-rest-binding)](https://github.com/json-schema-x-graphql/json-schema-x-graphql/issues/174)
-- Status: **planning, not implemented**
+- Status: **implemented (PR ready for review)**
 - Baseline: `89fcdefa`, branch `feat/gateway-rest-bindings`
 - Out of scope: [#173 — compiled SDL + manifest](https://github.com/json-schema-x-graphql/json-schema-x-graphql/issues/173), [#175 — OpenAPI `specSource`](https://github.com/json-schema-x-graphql/json-schema-x-graphql/issues/175)
 

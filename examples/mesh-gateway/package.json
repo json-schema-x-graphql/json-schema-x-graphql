@@ -17,6 +17,6 @@
   "scripts": {
     "compile-schemas": "node scripts/compile-schemas.mjs",
     "start": "node gateway.js",
-    "test": "node --test scripts/compile-schemas.test.js"
+    "test": "node --test scripts/compile-schemas.test.js rest-orchestration-engine.test.js rest-bindings.test.js"
   }
 }

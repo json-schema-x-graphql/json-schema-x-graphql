@@ -83,14 +83,28 @@ export interface GraphQLEnumValue {
 export interface GraphQLEnumConfig {
     values?: Array<string | number | GraphQLEnumValue> | Record<string, string | GraphQLEnumValue>;
 }
+export interface RestBinding {
+    method: "GET";
+    baseUrl?: string;
+    path: string;
+    params?: Record<string, string>;
+    headers?: Record<string, string>;
+    responseMapping?: Record<string, string>;
+    timeoutMs?: number;
+    maxResponseBytes?: number;
+}
 export interface GraphQLOperationField {
     description?: string;
     type?: string;
     args?: Record<string, GraphQLOperationArg>;
+    arguments?: Record<string, GraphQLOperationArg>;
+    deprecated?: boolean | string;
+    "x-rest-binding"?: RestBinding;
 }
 export interface GraphQLOperations {
     queries?: Record<string, GraphQLOperationField>;
     mutations?: Record<string, GraphQLOperationField>;
+    subscriptions?: Record<string, GraphQLOperationField>;
 }
 export interface GraphQLScalarConfig {
     description?: string;

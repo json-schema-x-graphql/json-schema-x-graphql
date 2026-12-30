@@ -1,0 +1,28 @@
+{
+  "bindings": {
+    "NominatimGeocoding": {
+      "query.geocode": {
+        "baseUrl": "https://nominatim.openstreetmap.org",
+        "headers": {
+          "User-Agent": "json-schema-x-graphql-gateway-demo"
+        },
+        "maxResponseBytes": 1048576,
+        "method": "GET",
+        "params": {
+          "format": "json",
+          "limit": "5",
+          "q": "{args.q}"
+        },
+        "path": "/search",
+        "responseMapping": {
+          "displayName": "display_name",
+          "latitude": "lat",
+          "longitude": "lon",
+          "name": "name"
+        },
+        "timeoutMs": 5000
+      }
+    }
+  },
+  "bindingsFormatVersion": "1.0"
+}
