@@ -1,7 +1,7 @@
 # Build-Time SDL Precompilation for `examples/mesh-gateway` (#173)
 
 - Issue: [#173 — Refactor: Shift from Dynamic Runtime Schema Conversion to Build-Time Pre-Compilation](https://github.com/json-schema-x-graphql/json-schema-x-graphql/issues/173)
-- Status: **planning, not implemented**
+- Status: **implemented (PR ready for review)**
 - Baseline: `89fcdefa`, branch `feat/gateway-precompile`
 - Out of scope (assigned elsewhere): [#174 — `x-rest-binding` / `rest-bindings.json`](https://github.com/json-schema-x-graphql/json-schema-x-graphql/issues/174), [#175 — OpenAPI `specSource` / remote fetch](https://github.com/json-schema-x-graphql/json-schema-x-graphql/issues/175)
 
@@ -46,7 +46,10 @@ It explicitly does **NOT** own:
 ```json
 {
   "formatVersion": "1.0",
-  "compilerOptions": { "federationVersion": "V2", "namingConvention": "GRAPHQL_IDIOMATIC" },
+  "compilerOptions": {
+    "federationVersion": "V2",
+    "namingConvention": "GRAPHQL_IDIOMATIC"
+  },
   "artifacts": [
     {
       "name": "NominatimGeocoding",
@@ -54,7 +57,9 @@ It explicitly does **NOT** own:
       "sdlSha256": "<sha256 of exact SDL bytes>",
       "sources": {
         "endpointsConfig": "sha256:<...>",
-        "schemas": [{ "path": "schemas/geocoding-forward.schema.json", "sha256": "<...>" }]
+        "schemas": [
+          { "path": "schemas/geocoding-forward.schema.json", "sha256": "<...>" }
+        ]
       },
       "bindingsPath": null
     }
@@ -67,10 +72,10 @@ It explicitly does **NOT** own:
 
 **Adjacent contracts:**
 
-| Neighbor | Contract with this feature |
-| --- | --- |
+| Neighbor                     | Contract with this feature                                                                                                                                                                       |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | #174 `gateway-rest-bindings` | Consumes compiled SDL + manifest; fills `bindingsPath` with `rest-bindings.json` and swaps `RESTOrchestrationEngine` in place of `executeRESTOperation`. Does not change static SDL compilation. |
-| #175 `gateway-openapi` | Produces cached local specs + generated schemas; feeds this `compile-schemas` pipeline and adds their hashes to `sources`. No network I/O in #173. |
+| #175 `gateway-openapi`       | Produces cached local specs + generated schemas; feeds this `compile-schemas` pipeline and adds their hashes to `sources`. No network I/O in #173.                                               |
 
 ## Staged Vertical Slices (dependency order)
 
@@ -106,13 +111,13 @@ It explicitly does **NOT** own:
 
 ## Risks / Owner Decisions
 
-| Risk / Decision | Detail |
-| --- | --- |
+| Risk / Decision           | Detail                                                                                                                      |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | Track `compiled/` in git? | Committing enables CI drift detection but stores generated SDL in git; ignoring requires `compile-schemas` as a build gate. |
-| Dev-mode switch | `MESH_GATEWAY_COMPILE_MODE=dev` proposed vs `--dev` CLI flag; must be explicit opt-in, never silent fallback. |
-| #174 manifest extension | `bindingsPath: null` must match #174's `rest-bindings.json` contract to avoid a v2 churn. |
-| Hardcoded service lookup | `gateway.js:199-212` blocks adding endpoints without code edits; must be replaced by name-driven lookup. |
-| ESM/CJS boundary | Core is ESM-only; compiler must be `.mjs`/dynamic `import()` while `gateway.js` stays CommonJS. |
+| Dev-mode switch           | `MESH_GATEWAY_COMPILE_MODE=dev` proposed vs `--dev` CLI flag; must be explicit opt-in, never silent fallback.               |
+| #174 manifest extension   | `bindingsPath: null` must match #174's `rest-bindings.json` contract to avoid a v2 churn.                                   |
+| Hardcoded service lookup  | `gateway.js:199-212` blocks adding endpoints without code edits; must be replaced by name-driven lookup.                    |
+| ESM/CJS boundary          | Core is ESM-only; compiler must be `.mjs`/dynamic `import()` while `gateway.js` stays CommonJS.                             |
 
 ## Honest Blockers
 

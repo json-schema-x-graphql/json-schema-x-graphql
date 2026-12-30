@@ -1,0 +1,15 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.9",
+        import: ["@key", "@shareable", "@external"])
+
+type GeocodedLocation @shareable @key(fields: "latitude longitude") {
+  latitude: String!
+  longitude: String!
+  name: String
+  displayName: String
+}
+
+type Query {
+  """Geocodes an address or query into coordinates and location details."""
+  geocode(q: String!): [GeocodedLocation!]
+}

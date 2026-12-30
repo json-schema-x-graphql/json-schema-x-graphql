@@ -1,0 +1,28 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.9",
+        import: ["@key", "@shareable", "@external"])
+
+type ZipPlace {
+  placeName: String
+  latitude: String
+  longitude: String
+  state: String
+  stateAbbreviation: String
+  details: GeocodedLocation
+}
+
+type GeocodedLocation @shareable @key(fields: "latitude longitude") {
+  latitude: String!
+  longitude: String!
+}
+
+type ZipLocation {
+  postcode: String
+  country: String
+  places: [ZipPlace]
+}
+
+type Query {
+  """Geocodes a ZIP code to coordinates and place details."""
+  geocodeZip(zip: String!, countryCode: String!): ZipLocation
+}

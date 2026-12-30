@@ -71,7 +71,8 @@
     "validate-schemas": "pnpm --filter @json-schema-x-graphql/cli run validate:schemas",
     "validate-graphql": "pnpm --filter @json-schema-x-graphql/cli run validate:graphql",
     "prepublishOnly": "npm run build",
-    "changelog": "git-cliff --unreleased"
+    "changelog": "git-cliff --unreleased",
+    "compile-schemas": "pnpm --filter mesh-gateway-example run compile-schemas"
   },
   "dependencies": {
     "ajv": "^8.20.0",

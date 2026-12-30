@@ -1,21 +1,18 @@
 const fs = require('fs');
-const path = require('path');
-const yaml = require('yaml');
 const axios = require('axios');
 const { ApolloServer } = require('@apollo/server');
 const { startStandaloneServer } = require('@apollo/server/standalone');
 const { buildSubgraphSchema } = require('@apollo/subgraph');
 const { ApolloGateway, IntrospectAndCompose } = require('@apollo/gateway');
 const { gql } = require('graphql-tag');
-
-// Handle dynamic ESM imports since @json-schema-x-graphql/core is an ESM-only module
-let ConverterPromise;
-async function getConverter() {
-  if (!ConverterPromise) {
-    ConverterPromise = import('@json-schema-x-graphql/core').then(({ Converter }) => Converter);
-  }
-  return ConverterPromise;
-}
+const {
+  DEFAULT_CONVERTER_OPTIONS,
+  collectEndpointSchemas,
+  formatCompiledSdl,
+  loadCompiledArtifacts,
+  loadEndpointsConfig,
+  resolveCompileMode,
+} = require('./lib/artifacts.js');
 
 // Recursive utility to map raw REST API response fields to camelCase GraphQL fields,
 // resolving local $ref schemas, remapping renames, normalising key formats (handling spaces/hyphens),
@@ -105,36 +102,57 @@ function toCamelCase(str) {
     .replace(/^[A-Z]/, (c) => c.toLowerCase());
 }
 
-async function convertSchema(schemaPath) {
-  const schemaText = fs.readFileSync(schemaPath, 'utf8');
-  const jsonSchema = JSON.parse(schemaText);
-  
-  const Converter = await getConverter();
+async function convertEndpointsAtRuntime(gatewayDir) {
+  const { config } = loadEndpointsConfig(gatewayDir);
+  const { Converter } = await import('@json-schema-x-graphql/core');
   const converterInstance = new Converter();
-  const conversionResult = await converterInstance.convert({
-    jsonSchema,
-    options: {
-      includeDescriptions: true,
-      preserveFieldOrder: true,
-      validate: false,
-      inferIds: false,
-      federationVersion: 'V2',
-      includeFederationDirectives: true,
-      namingConvention: 'GRAPHQL_IDIOMATIC',
-      outputFormat: 'SDL',
-      excludeTypes: [],
-      includeOperationalTypes: true
+  const artifactsByName = new Map();
+
+  for (const endpoint of config.endpoints) {
+    const schemaRefs = collectEndpointSchemas(gatewayDir, endpoint);
+    if (schemaRefs.length !== 1) {
+      throw new Error(
+        `Endpoint "${endpoint.name}" references ${schemaRefs.length} distinct schema files; expected exactly 1.`,
+      );
     }
-  });
-  
-  if (!conversionResult.success) {
-    console.error(`Conversion errors for ${schemaPath}:`, conversionResult.diagnostics);
-    throw new Error(`Failed to convert schema ${schemaPath}`);
+    const primarySchemaRef = schemaRefs[0];
+    const jsonSchema = JSON.parse(fs.readFileSync(primarySchemaRef.absolutePath, 'utf8'));
+    const conversionResult = await converterInstance.convert({
+      jsonSchema,
+      options: DEFAULT_CONVERTER_OPTIONS,
+    });
+
+    if (!conversionResult.success || !conversionResult.output) {
+      console.error(`Conversion errors for ${primarySchemaRef.relativePosixPath}:`, conversionResult.diagnostics);
+      throw new Error(`Failed to convert schema ${primarySchemaRef.relativePosixPath}`);
+    }
+
+    artifactsByName.set(endpoint.name, {
+      name: endpoint.name,
+      sdl: formatCompiledSdl(conversionResult.output),
+      jsonSchema,
+      bindingsPath: null,
+    });
   }
-  
+
+  return { config, artifactsByName };
+}
+
+async function loadEndpointsForMode({ gatewayDir = __dirname, env = process.env, logger = console } = {}) {
+  const mode = resolveCompileMode(env);
+  if (mode === 'dev') {
+    logger.warn(
+      '[WARN] MESH_GATEWAY_COMPILE_MODE=dev: converting JSON Schemas at runtime instead of loading compiled artifacts.',
+    );
+    return {
+      mode,
+      ...(await convertEndpointsAtRuntime(gatewayDir)),
+    };
+  }
+
   return {
-    sdl: conversionResult.output,
-    jsonSchema
+    mode,
+    ...loadCompiledArtifacts({ gatewayDir }),
   };
 }
 
@@ -189,43 +207,35 @@ async function executeRESTOperation(serviceConfig, operationNameOrEntity, args =
 
 async function start() {
   console.log('=== Starting Federated REST Emulator & Stitching Gateway ===');
-  
-  const configPath = path.join(__dirname, 'endpoints-config.yaml');
-  const config = yaml.parse(fs.readFileSync(configPath, 'utf8'));
-  console.log(`Loaded endpoints-config.yaml with ${config.endpoints.length} services.\n`);
-  
-  console.log('Converting JSON Schemas to Federated GraphQL SDLs...');
-  
-  const nominatimConfig = config.endpoints.find(e => e.name === 'NominatimGeocoding');
-  const bigDataCloudConfig = config.endpoints.find(e => e.name === 'BigDataCloudReverseGeocoding');
-  const ipConfig = config.endpoints.find(e => e.name === 'IpApiGeocoding');
-  const zipConfig = config.endpoints.find(e => e.name === 'ZippopotamGeocoding');
-  
-  const fwdSchemaPath = path.resolve(__dirname, nominatimConfig.operations[0].schema);
-  const revSchemaPath = path.resolve(__dirname, bigDataCloudConfig.operations[0].schema);
-  const ipSchemaPath = path.resolve(__dirname, ipConfig.operations[0].schema);
-  const zipSchemaPath = path.resolve(__dirname, zipConfig.operations[0].schema);
-  
-  const fwdRes = await convertSchema(fwdSchemaPath);
-  const revRes = await convertSchema(revSchemaPath);
-  const ipRes = await convertSchema(ipSchemaPath);
-  const zipRes = await convertSchema(zipSchemaPath);
-  
-  console.log('✔ Nominatim Subgraph SDL generated successfully.');
-  console.log('✔ BigDataCloud Subgraph SDL generated successfully.');
-  console.log('✔ IP-API Subgraph SDL generated successfully.');
-  console.log('✔ Zippopotam Subgraph SDL generated successfully.\n');
-  
-  const federationHeader = `
-    extend schema
-      @link(url: "https://specs.apollo.dev/federation/v2.9",
-            import: ["@key", "@shareable", "@external"])
-  `;
-  
+
+  const { mode, config, artifactsByName } = await loadEndpointsForMode({ gatewayDir: __dirname });
+  console.log(`Loaded endpoints-config.yaml with ${config.endpoints.length} services (mode: ${mode}).\n`);
+
+  const endpointsByName = new Map(config.endpoints.map(endpoint => [endpoint.name, endpoint]));
+
+  function requireEndpointArtifact(name) {
+    const serviceConfig = endpointsByName.get(name);
+    const artifact = artifactsByName.get(name);
+    if (!serviceConfig || !artifact) {
+      throw new Error(`Missing configuration or SDL artifact for endpoint "${name}".`);
+    }
+    return { serviceConfig, artifact };
+  }
+
+  const { serviceConfig: nominatimConfig, artifact: fwdRes } = requireEndpointArtifact('NominatimGeocoding');
+  const { serviceConfig: bigDataCloudConfig, artifact: revRes } = requireEndpointArtifact('BigDataCloudReverseGeocoding');
+  const { serviceConfig: ipConfig, artifact: ipRes } = requireEndpointArtifact('IpApiGeocoding');
+  const { serviceConfig: zipConfig, artifact: zipRes } = requireEndpointArtifact('ZippopotamGeocoding');
+
+  console.log('✔ Loaded Nominatim Subgraph SDL.');
+  console.log('✔ Loaded BigDataCloud Subgraph SDL.');
+  console.log('✔ Loaded IP-API Subgraph SDL.');
+  console.log('✔ Loaded Zippopotam Subgraph SDL.\n');
+
   // =========================================================================
   // SUBGRAPH A: Nominatim (Forward Geocoding)
   // =========================================================================
-  const fwdTypeDefs = gql(federationHeader + "\n" + fwdRes.sdl);
+  const fwdTypeDefs = gql(fwdRes.sdl);
   const fwdSchemaObj = fwdRes.jsonSchema;
   
   const fwdResolvers = {
@@ -243,7 +253,7 @@ async function start() {
   };
   
   const fwdSubgraph = new ApolloServer({
-    schema: buildSubgraphSchema({ typeDefs: fwdTypeDefs, resolvers: fwdResolvers })
+    schema: buildSubgraphSchema([{ typeDefs: fwdTypeDefs, resolvers: fwdResolvers }])
   });
   const { url: fwdUrl } = await startStandaloneServer(fwdSubgraph, { listen: { port: 4001 } });
   console.log(`🚀 Nominatim Subgraph running at: ${fwdUrl}`);
@@ -251,7 +261,7 @@ async function start() {
   // =========================================================================
   // SUBGRAPH B: BigDataCloud (Reverse Geocoding)
   // =========================================================================
-  const revTypeDefs = gql(federationHeader + "\n" + revRes.sdl);
+  const revTypeDefs = gql(revRes.sdl);
   const revSchemaObj = revRes.jsonSchema;
   
   const revResolvers = {
@@ -272,7 +282,7 @@ async function start() {
   };
   
   const revSubgraph = new ApolloServer({
-    schema: buildSubgraphSchema({ typeDefs: revTypeDefs, resolvers: revResolvers })
+    schema: buildSubgraphSchema([{ typeDefs: revTypeDefs, resolvers: revResolvers }])
   });
   const { url: revUrl } = await startStandaloneServer(revSubgraph, { listen: { port: 4002 } });
   console.log(`🚀 BigDataCloud Subgraph running at: ${revUrl}`);
@@ -280,7 +290,7 @@ async function start() {
   // =========================================================================
   // SUBGRAPH C: IP-API (IP Geocoding)
   // =========================================================================
-  const ipTypeDefs = gql(federationHeader + "\n" + ipRes.sdl);
+  const ipTypeDefs = gql(ipRes.sdl);
   const ipSchemaObj = ipRes.jsonSchema;
   
   const ipResolvers = {
@@ -310,7 +320,7 @@ async function start() {
   };
   
   const ipSubgraph = new ApolloServer({
-    schema: buildSubgraphSchema({ typeDefs: ipTypeDefs, resolvers: ipResolvers })
+    schema: buildSubgraphSchema([{ typeDefs: ipTypeDefs, resolvers: ipResolvers }])
   });
   const { url: ipUrl } = await startStandaloneServer(ipSubgraph, { listen: { port: 4003 } });
   console.log(`🚀 IP-API Subgraph running at: ${ipUrl}`);
@@ -318,7 +328,7 @@ async function start() {
   // =========================================================================
   // SUBGRAPH D: Zippopotam (ZIP Code Geocoding)
   // =========================================================================
-  const zipTypeDefs = gql(federationHeader + "\n" + zipRes.sdl);
+  const zipTypeDefs = gql(zipRes.sdl);
   const zipSchemaObj = zipRes.jsonSchema;
   
   const zipResolvers = {
@@ -349,7 +359,7 @@ async function start() {
   };
   
   const zipSubgraph = new ApolloServer({
-    schema: buildSubgraphSchema({ typeDefs: zipTypeDefs, resolvers: zipResolvers })
+    schema: buildSubgraphSchema([{ typeDefs: zipTypeDefs, resolvers: zipResolvers }])
   });
   const { url: zipUrl } = await startStandaloneServer(zipSubgraph, { listen: { port: 4004 } });
   console.log(`🚀 Zippopotam Subgraph running at: ${zipUrl}`);
@@ -378,7 +388,16 @@ async function start() {
   console.log('------------------------------------------------------------\n');
 }
 
-start().catch(err => {
-  console.error('Fatal gateway startup error:', err);
-  process.exit(1);
-});
+if (require.main === module) {
+  start().catch(err => {
+    console.error('Fatal gateway startup error:', err);
+    process.exit(1);
+  });
+}
+
+module.exports = {
+  executeRESTOperation,
+  loadEndpointsForMode,
+  mapRestToGraphQL,
+  start,
+};
