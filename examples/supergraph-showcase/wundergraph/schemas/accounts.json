@@ -1,0 +1,47 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Accounts Service Schema",
+  "description": "WunderGraph demo subgraph (accounts): owns the User entity and exposes Query.me. Round-trips original/accounts.graphql from wundergraph/wundergraph-demo.",
+  "type": "object",
+  "x-graphql-schema-config": {
+    "federation-version": "V2"
+  },
+  "definitions": {
+    "Query": {
+      "type": "object",
+      "x-graphql-type-name": "Query",
+      "x-graphql-type-kind": "OBJECT",
+      "x-graphql-federation-extends": true,
+      "properties": {
+        "me": {
+          "type": "object",
+          "x-graphql-field-type": "User"
+        }
+      }
+    },
+    "User": {
+      "type": "object",
+      "x-graphql-type-name": "User",
+      "x-graphql-type-kind": "OBJECT",
+      "x-graphql-federation-keys": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "x-graphql-field-type": "ID",
+          "x-graphql-field-non-null": true
+        },
+        "name": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    }
+  }
+}

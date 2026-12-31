@@ -104,6 +104,11 @@ jobs:
           pnpm --filter mesh-gateway-example test
           pnpm run compile-schemas
           git diff --exit-code -- examples/mesh-gateway/compiled
+      - name: Supergraph Showcase Round-Trip Verification
+        run: |
+          node examples/supergraph-showcase/apollo/verify.mjs
+          node examples/supergraph-showcase/wundergraph/verify.mjs
+          node examples/supergraph-showcase/github/verify.mjs
 
   build-dashboard:
     name: Build Dashboard

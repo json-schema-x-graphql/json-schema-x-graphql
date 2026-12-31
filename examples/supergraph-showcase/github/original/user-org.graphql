@@ -1,0 +1,123 @@
+# GitHub GraphQL API — extracted source subset for the "user-org" subgraph.
+#
+# Source: octokit/graphql-schema — "GitHub's GraphQL Schema with validation. Automatically updated."
+#   (public mirror of the GitHub GraphQL API schema served at https://api.github.com/graphql)
+# URL:    https://github.com/octokit/graphql-schema/blob/35101cbbe5e9d8aaf38d8436a0d2db11c8e93c9e/schema.graphql
+# Commit: 35101cbbe5e9d8aaf38d8436a0d2db11c8e93c9e (2026-11-29)
+# File:   schema.graphql, 1,519,559 bytes,
+#         sha256 50f341397d0141b476032a7d33f932a20f51cb65bdd3524e0f5b775a9d5b2bc7
+# Retrieved: 2026-12-31   License: MIT
+#
+# Subset rules (full rationale: examples/supergraph-showcase/github/README.md):
+# - Types, fields, enum values and field types are verbatim from the source;
+#   field order follows the source. Connection/query argument lists are subsets.
+# - Type-level descriptions are verbatim; field-, argument- and enum-value-level
+#   descriptions are omitted for brevity. implements lists are trimmed to the
+#   interfaces declared in this file.
+# - This file is a pure source extraction: it carries NO federation annotations.
+#   The @key/@extends/@external decomposition design lives in
+#   examples/supergraph-showcase/github/schemas/user-org.json.
+# - Cross-domain references (e.g. Repository from the issues domain) are intentionally
+#   unresolved here; each domain file only declares the types it owns or shapes.
+#
+# Types in this file:
+#   - User (OBJECT)
+#   - Organization (OBJECT)
+#   - Actor (INTERFACE)
+#   - RepositoryOwner (INTERFACE)
+#   - RepositoryConnection (OBJECT)
+#   - RepositoryEdge (OBJECT)
+#   - PageInfo (OBJECT)
+#   - RepositoryPrivacy (ENUM)
+#   - URI (SCALAR)
+#   - DateTime (SCALAR)
+#   - Query (OBJECT)
+
+"""
+A user is an individual's account on GitHub that owns repositories and can make new content.
+"""
+type User implements Actor & RepositoryOwner {
+  avatarUrl(size: Int): URI!
+  bio: String
+  company: String
+  createdAt: DateTime!
+  id: ID!
+  location: String
+  login: String!
+  name: String
+  repositories(after: String, before: String, first: Int, last: Int, privacy: RepositoryPrivacy): RepositoryConnection!
+  updatedAt: DateTime!
+  url: URI!
+}
+
+"""
+An account on GitHub, with one or more owners, that has repositories, members and teams.
+"""
+type Organization implements Actor & RepositoryOwner {
+  avatarUrl(size: Int): URI!
+  createdAt: DateTime!
+  description: String
+  id: ID!
+  login: String!
+  name: String
+  url: URI!
+}
+
+"""
+Represents an object which can take actions on GitHub. Typically a User or Bot.
+"""
+interface Actor {
+  avatarUrl(size: Int): URI!
+  login: String!
+  url: URI!
+}
+
+"""Represents an owner of a Repository."""
+interface RepositoryOwner {
+  avatarUrl(size: Int): URI!
+  id: ID!
+  login: String!
+  url: URI!
+}
+
+"""A list of repositories owned by the subject."""
+type RepositoryConnection {
+  edges: [RepositoryEdge]
+  nodes: [Repository]
+  pageInfo: PageInfo!
+  totalCount: Int!
+  totalDiskUsage: Int!
+}
+
+"""An edge in a connection."""
+type RepositoryEdge {
+  cursor: String!
+  node: Repository
+}
+
+"""Information about pagination in a connection."""
+type PageInfo {
+  endCursor: String
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+  startCursor: String
+}
+
+"""The privacy of a repository"""
+enum RepositoryPrivacy {
+  PRIVATE
+  PUBLIC
+}
+
+"""An RFC 3986, RFC 3987, and RFC 6570 (level 4) compliant URI string."""
+scalar URI
+
+"""An ISO-8601 encoded UTC date string."""
+scalar DateTime
+
+"""The query root of GitHub's GraphQL interface."""
+type Query {
+  organization(login: String!): Organization
+  repositoryOwner(login: String!): RepositoryOwner
+  user(login: String!): User
+}

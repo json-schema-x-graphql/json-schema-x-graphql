@@ -1,0 +1,530 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "GitHub pull-requests subgraph schema",
+  "description": "Pull-request domain: owns PullRequest, PullRequestReview, PullRequestReviewThread, Commit; Commit implements the GitObject interface; reaches Repository and Ref via entity extensions. Source subset extracted from the GitHub GraphQL API (see original/pull-requests.graphql for provenance); federation design per docs/plans/FEDERATION_EXAMPLES_PLAN.md.",
+  "type": "object",
+  "x-graphql-schema-config": {
+    "federationVersion": "V2"
+  },
+  "definitions": {
+    "PullRequest": {
+      "type": "object",
+      "x-graphql-type-name": "PullRequest",
+      "x-graphql-type-kind": "OBJECT",
+      "description": "A repository pull request.",
+      "x-graphql-federation-keys": [
+        "id"
+      ],
+      "properties": {
+        "additions": {
+          "type": "integer",
+          "x-graphql-field-non-null": true
+        },
+        "author": {
+          "type": "object",
+          "x-graphql-field-type": "Actor"
+        },
+        "baseRef": {
+          "type": "object",
+          "x-graphql-field-type": "Ref"
+        },
+        "baseRefName": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "body": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "changedFiles": {
+          "type": "integer",
+          "x-graphql-field-non-null": true
+        },
+        "closedAt": {
+          "type": "string",
+          "x-graphql-field-type": "DateTime"
+        },
+        "createdAt": {
+          "type": "string",
+          "x-graphql-field-type": "DateTime",
+          "x-graphql-field-non-null": true
+        },
+        "deletions": {
+          "type": "integer",
+          "x-graphql-field-non-null": true
+        },
+        "headRef": {
+          "type": "object",
+          "x-graphql-field-type": "Ref"
+        },
+        "headRefName": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "id": {
+          "type": "string",
+          "x-graphql-field-type": "ID",
+          "x-graphql-field-non-null": true
+        },
+        "isDraft": {
+          "type": "boolean",
+          "x-graphql-field-non-null": true
+        },
+        "mergeable": {
+          "type": "string",
+          "x-graphql-field-type": "MergeableState",
+          "x-graphql-field-non-null": true
+        },
+        "merged": {
+          "type": "boolean",
+          "x-graphql-field-non-null": true
+        },
+        "mergedAt": {
+          "type": "string",
+          "x-graphql-field-type": "DateTime"
+        },
+        "number": {
+          "type": "integer",
+          "x-graphql-field-non-null": true
+        },
+        "repository": {
+          "type": "object",
+          "x-graphql-field-type": "Repository",
+          "x-graphql-field-non-null": true
+        },
+        "reviewDecision": {
+          "type": "string",
+          "x-graphql-field-type": "PullRequestReviewDecision"
+        },
+        "state": {
+          "type": "string",
+          "x-graphql-field-type": "PullRequestState",
+          "x-graphql-field-non-null": true
+        },
+        "title": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "updatedAt": {
+          "type": "string",
+          "x-graphql-field-type": "DateTime",
+          "x-graphql-field-non-null": true
+        },
+        "url": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true
+        }
+      },
+      "required": [
+        "additions",
+        "baseRefName",
+        "body",
+        "changedFiles",
+        "createdAt",
+        "deletions",
+        "headRefName",
+        "id",
+        "isDraft",
+        "mergeable",
+        "merged",
+        "number",
+        "repository",
+        "state",
+        "title",
+        "updatedAt",
+        "url"
+      ]
+    },
+    "PullRequestReview": {
+      "type": "object",
+      "x-graphql-type-name": "PullRequestReview",
+      "x-graphql-type-kind": "OBJECT",
+      "description": "A review object for a given pull request.",
+      "x-graphql-federation-keys": [
+        "id"
+      ],
+      "properties": {
+        "author": {
+          "type": "object",
+          "x-graphql-field-type": "Actor"
+        },
+        "body": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "commit": {
+          "type": "object",
+          "x-graphql-field-type": "Commit"
+        },
+        "createdAt": {
+          "type": "string",
+          "x-graphql-field-type": "DateTime",
+          "x-graphql-field-non-null": true
+        },
+        "id": {
+          "type": "string",
+          "x-graphql-field-type": "ID",
+          "x-graphql-field-non-null": true
+        },
+        "pullRequest": {
+          "type": "object",
+          "x-graphql-field-type": "PullRequest",
+          "x-graphql-field-non-null": true
+        },
+        "state": {
+          "type": "string",
+          "x-graphql-field-type": "PullRequestReviewState",
+          "x-graphql-field-non-null": true
+        },
+        "url": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true
+        }
+      },
+      "required": [
+        "body",
+        "createdAt",
+        "id",
+        "pullRequest",
+        "state",
+        "url"
+      ]
+    },
+    "PullRequestReviewThread": {
+      "type": "object",
+      "x-graphql-type-name": "PullRequestReviewThread",
+      "x-graphql-type-kind": "OBJECT",
+      "description": "A threaded list of comments for a given pull request.",
+      "x-graphql-federation-keys": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "x-graphql-field-type": "ID",
+          "x-graphql-field-non-null": true
+        },
+        "isCollapsed": {
+          "type": "boolean",
+          "x-graphql-field-non-null": true
+        },
+        "isOutdated": {
+          "type": "boolean",
+          "x-graphql-field-non-null": true
+        },
+        "isResolved": {
+          "type": "boolean",
+          "x-graphql-field-non-null": true
+        },
+        "path": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "pullRequest": {
+          "type": "object",
+          "x-graphql-field-type": "PullRequest",
+          "x-graphql-field-non-null": true
+        }
+      },
+      "required": [
+        "id",
+        "isCollapsed",
+        "isOutdated",
+        "isResolved",
+        "path",
+        "pullRequest"
+      ]
+    },
+    "Commit": {
+      "type": "object",
+      "x-graphql-type-name": "Commit",
+      "x-graphql-type-kind": "OBJECT",
+      "description": "Represents a Git commit.",
+      "x-graphql-type-implements": [
+        "GitObject"
+      ],
+      "x-graphql-federation-keys": [
+        "id"
+      ],
+      "properties": {
+        "abbreviatedOid": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "additions": {
+          "type": "integer",
+          "x-graphql-field-non-null": true
+        },
+        "changedFiles": {
+          "type": "integer",
+          "x-graphql-field-non-null": true
+        },
+        "commitResourcePath": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true
+        },
+        "commitUrl": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true
+        },
+        "committedDate": {
+          "type": "string",
+          "x-graphql-field-type": "DateTime",
+          "x-graphql-field-non-null": true
+        },
+        "deletions": {
+          "type": "integer",
+          "x-graphql-field-non-null": true
+        },
+        "id": {
+          "type": "string",
+          "x-graphql-field-type": "ID",
+          "x-graphql-field-non-null": true
+        },
+        "message": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "messageBody": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "oid": {
+          "type": "string",
+          "x-graphql-field-type": "GitObjectID",
+          "x-graphql-field-non-null": true
+        },
+        "repository": {
+          "type": "object",
+          "x-graphql-field-type": "Repository",
+          "x-graphql-field-non-null": true
+        },
+        "url": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true
+        }
+      },
+      "required": [
+        "abbreviatedOid",
+        "additions",
+        "changedFiles",
+        "commitResourcePath",
+        "commitUrl",
+        "committedDate",
+        "deletions",
+        "id",
+        "message",
+        "messageBody",
+        "oid",
+        "repository",
+        "url"
+      ]
+    },
+    "GitObject": {
+      "type": "object",
+      "x-graphql-type-name": "GitObject",
+      "x-graphql-type-kind": "INTERFACE",
+      "description": "Represents a Git object.",
+      "properties": {
+        "abbreviatedOid": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "commitResourcePath": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true
+        },
+        "commitUrl": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true
+        },
+        "id": {
+          "type": "string",
+          "x-graphql-field-type": "ID",
+          "x-graphql-field-non-null": true
+        },
+        "oid": {
+          "type": "string",
+          "x-graphql-field-type": "GitObjectID",
+          "x-graphql-field-non-null": true
+        },
+        "repository": {
+          "type": "object",
+          "x-graphql-field-type": "Repository",
+          "x-graphql-field-non-null": true
+        }
+      },
+      "required": [
+        "abbreviatedOid",
+        "commitResourcePath",
+        "commitUrl",
+        "id",
+        "oid",
+        "repository"
+      ]
+    },
+    "Actor": {
+      "type": "object",
+      "x-graphql-type-name": "Actor",
+      "x-graphql-type-kind": "INTERFACE",
+      "description": "Represents an object which can take actions on GitHub. Typically a User or Bot.",
+      "properties": {
+        "avatarUrl": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true,
+          "x-graphql-arguments": {
+            "size": {
+              "x-graphql-type": "Int"
+            }
+          }
+        },
+        "login": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "url": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true
+        }
+      },
+      "required": [
+        "avatarUrl",
+        "login",
+        "url"
+      ]
+    },
+    "PullRequestState": {
+      "type": "string",
+      "x-graphql-type-name": "PullRequestState",
+      "x-graphql-type-kind": "ENUM",
+      "enum": [
+        "CLOSED",
+        "MERGED",
+        "OPEN"
+      ],
+      "description": "The possible states of a pull request."
+    },
+    "PullRequestReviewDecision": {
+      "type": "string",
+      "x-graphql-type-name": "PullRequestReviewDecision",
+      "x-graphql-type-kind": "ENUM",
+      "enum": [
+        "APPROVED",
+        "CHANGES_REQUESTED",
+        "REVIEW_REQUIRED"
+      ],
+      "description": "The review status of a pull request."
+    },
+    "PullRequestReviewState": {
+      "type": "string",
+      "x-graphql-type-name": "PullRequestReviewState",
+      "x-graphql-type-kind": "ENUM",
+      "enum": [
+        "APPROVED",
+        "CHANGES_REQUESTED",
+        "COMMENTED",
+        "DISMISSED",
+        "PENDING"
+      ],
+      "description": "The possible states of a pull request review."
+    },
+    "MergeableState": {
+      "type": "string",
+      "x-graphql-type-name": "MergeableState",
+      "x-graphql-type-kind": "ENUM",
+      "enum": [
+        "CONFLICTING",
+        "MERGEABLE",
+        "UNKNOWN"
+      ],
+      "description": "Whether or not a PullRequest can be merged."
+    },
+    "URI": {
+      "type": "string",
+      "x-graphql-type-name": "URI",
+      "x-graphql-type-kind": "SCALAR",
+      "x-graphql-scalar": "URI",
+      "description": "An RFC 3986, RFC 3987, and RFC 6570 (level 4) compliant URI string."
+    },
+    "DateTime": {
+      "type": "string",
+      "x-graphql-type-name": "DateTime",
+      "x-graphql-type-kind": "SCALAR",
+      "x-graphql-scalar": "DateTime",
+      "description": "An ISO-8601 encoded UTC date string."
+    },
+    "GitObjectID": {
+      "type": "string",
+      "x-graphql-type-name": "GitObjectID",
+      "x-graphql-type-kind": "SCALAR",
+      "x-graphql-scalar": "GitObjectID",
+      "description": "A Git object ID."
+    },
+    "RepositoryExt": {
+      "type": "object",
+      "x-graphql-type-name": "Repository",
+      "x-graphql-type-kind": "OBJECT",
+      "x-graphql-federation-extends": true,
+      "x-graphql-federation-keys": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "x-graphql-field-type": "ID",
+          "x-graphql-field-non-null": true,
+          "x-graphql-federation-external": true
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "RefExt": {
+      "type": "object",
+      "x-graphql-type-name": "Ref",
+      "x-graphql-type-kind": "OBJECT",
+      "x-graphql-federation-extends": true,
+      "x-graphql-federation-keys": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "x-graphql-field-type": "ID",
+          "x-graphql-field-non-null": true,
+          "x-graphql-federation-external": true
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "Query": {
+      "type": "object",
+      "x-graphql-type-name": "Query",
+      "x-graphql-type-kind": "OBJECT",
+      "description": "Subgraph entry point for the pull-requests domain. Synthetic root field(s) marked in README; the GitHub API exposes these types via Query.node / connection fields excluded from this subset.",
+      "properties": {
+        "pullRequest": {
+          "type": "object",
+          "x-graphql-field-type": "PullRequest",
+          "x-graphql-arguments": {
+            "id": {
+              "x-graphql-type": "ID!"
+            }
+          }
+        }
+      }
+    }
+  }
+}

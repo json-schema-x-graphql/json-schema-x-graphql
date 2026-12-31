@@ -1,0 +1,97 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Products Service Schema",
+  "description": "WunderGraph demo subgraph (products): owns the Product entity; exposes Query.topProducts (argument with default), Mutation.setPrice and Subscription.updatedPrice. Round-trips original/products.graphql from wundergraph/wundergraph-demo.",
+  "type": "object",
+  "x-graphql-schema-config": {
+    "federation-version": "V2"
+  },
+  "definitions": {
+    "Query": {
+      "type": "object",
+      "x-graphql-type-name": "Query",
+      "x-graphql-type-kind": "OBJECT",
+      "x-graphql-federation-extends": true,
+      "properties": {
+        "topProducts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Product"
+          },
+          "x-graphql-field-type": "[Product]",
+          "x-graphql-arguments": {
+            "first": {
+              "type": "Int",
+              "default": 5
+            },
+            "random": {
+              "type": "Boolean"
+            }
+          }
+        }
+      }
+    },
+    "Product": {
+      "type": "object",
+      "x-graphql-type-name": "Product",
+      "x-graphql-type-kind": "OBJECT",
+      "x-graphql-federation-keys": [
+        "upc"
+      ],
+      "properties": {
+        "upc": {
+          "type": "string",
+          "x-graphql-field-type": "String",
+          "x-graphql-field-non-null": true
+        },
+        "name": {
+          "type": "string"
+        },
+        "price": {
+          "type": "integer",
+          "x-graphql-field-type": "Int"
+        },
+        "weight": {
+          "type": "integer",
+          "x-graphql-field-type": "Int"
+        }
+      },
+      "required": [
+        "upc"
+      ]
+    },
+    "Subscription": {
+      "type": "object",
+      "x-graphql-type-name": "Subscription",
+      "x-graphql-type-kind": "OBJECT",
+      "x-graphql-federation-extends": true,
+      "properties": {
+        "updatedPrice": {
+          "type": "object",
+          "x-graphql-field-type": "Product",
+          "x-graphql-field-non-null": true
+        }
+      }
+    },
+    "Mutation": {
+      "type": "object",
+      "x-graphql-type-name": "Mutation",
+      "x-graphql-type-kind": "OBJECT",
+      "x-graphql-federation-extends": true,
+      "properties": {
+        "setPrice": {
+          "type": "object",
+          "x-graphql-field-type": "Product",
+          "x-graphql-arguments": {
+            "upc": {
+              "type": "String!"
+            },
+            "price": {
+              "type": "Int!"
+            }
+          }
+        }
+      }
+    }
+  }
+}

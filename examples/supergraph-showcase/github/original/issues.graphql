@@ -1,0 +1,143 @@
+# GitHub GraphQL API — extracted source subset for the "issues" subgraph.
+#
+# Source: octokit/graphql-schema — "GitHub's GraphQL Schema with validation. Automatically updated."
+#   (public mirror of the GitHub GraphQL API schema served at https://api.github.com/graphql)
+# URL:    https://github.com/octokit/graphql-schema/blob/35101cbbe5e9d8aaf38d8436a0d2db11c8e93c9e/schema.graphql
+# Commit: 35101cbbe5e9d8aaf38d8436a0d2db11c8e93c9e (2026-11-29)
+# File:   schema.graphql, 1,519,559 bytes,
+#         sha256 50f341397d0141b476032a7d33f932a20f51cb65bdd3524e0f5b775a9d5b2bc7
+# Retrieved: 2026-12-31   License: MIT
+#
+# Subset rules (full rationale: examples/supergraph-showcase/github/README.md):
+# - Types, fields, enum values and field types are verbatim from the source;
+#   field order follows the source. Connection/query argument lists are subsets.
+# - Type-level descriptions are verbatim; field-, argument- and enum-value-level
+#   descriptions are omitted for brevity. implements lists are trimmed to the
+#   interfaces declared in this file.
+# - This file is a pure source extraction: it carries NO federation annotations.
+#   The @key/@extends/@external decomposition design lives in
+#   examples/supergraph-showcase/github/schemas/issues.json.
+# - Cross-domain references (e.g. Repository from the issues domain) are intentionally
+#   unresolved here; each domain file only declares the types it owns or shapes.
+#
+# Types in this file:
+#   - Issue (OBJECT)
+#   - IssueComment (OBJECT)
+#   - Label (OBJECT)
+#   - Milestone (OBJECT)
+#   - Actor (INTERFACE)
+#   - IssueCommentConnection (OBJECT)
+#   - IssueCommentEdge (OBJECT)
+#   - PageInfo (OBJECT)
+#   - IssueState (ENUM)
+#   - MilestoneState (ENUM)
+#   - URI (SCALAR)
+#   - DateTime (SCALAR)
+
+"""
+An Issue is a place to discuss ideas, enhancements, tasks, and bugs for a project.
+"""
+type Issue {
+  author: Actor
+  body: String!
+  closedAt: DateTime
+  comments(after: String, before: String, first: Int, last: Int): IssueCommentConnection!
+  createdAt: DateTime!
+  id: ID!
+  milestone: Milestone
+  number: Int!
+  repository: Repository!
+  state: IssueState!
+  title: String!
+  updatedAt: DateTime!
+  url: URI!
+}
+
+"""Represents a comment on an Issue."""
+type IssueComment {
+  author: Actor
+  body: String!
+  createdAt: DateTime!
+  id: ID!
+  issue: Issue!
+  pinnedBy: User
+  repository: Repository!
+  updatedAt: DateTime!
+  url: URI!
+}
+
+"""
+A label for categorizing Issues, Pull Requests, Milestones, or Discussions with a given Repository.
+"""
+type Label {
+  color: String!
+  description: String
+  id: ID!
+  name: String!
+  repository: Repository!
+  url: URI!
+}
+
+"""Represents a Milestone object on a given repository."""
+type Milestone {
+  createdAt: DateTime!
+  description: String
+  dueOn: DateTime
+  id: ID!
+  number: Int!
+  progressPercentage: Float!
+  repository: Repository!
+  state: MilestoneState!
+  title: String!
+  updatedAt: DateTime!
+  url: URI!
+}
+
+"""
+Represents an object which can take actions on GitHub. Typically a User or Bot.
+"""
+interface Actor {
+  avatarUrl(size: Int): URI!
+  login: String!
+  url: URI!
+}
+
+"""The connection type for IssueComment."""
+type IssueCommentConnection {
+  edges: [IssueCommentEdge]
+  nodes: [IssueComment]
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+"""An edge in a connection."""
+type IssueCommentEdge {
+  cursor: String!
+  node: IssueComment
+}
+
+"""Information about pagination in a connection."""
+type PageInfo {
+  endCursor: String
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+  startCursor: String
+}
+
+"""The possible states of an issue."""
+enum IssueState {
+  CLOSED
+  OPEN
+}
+
+"""The possible states of a milestone."""
+enum MilestoneState {
+  CLOSED
+  OPEN
+}
+
+"""An RFC 3986, RFC 3987, and RFC 6570 (level 4) compliant URI string."""
+scalar URI
+
+"""An ISO-8601 encoded UTC date string."""
+scalar DateTime

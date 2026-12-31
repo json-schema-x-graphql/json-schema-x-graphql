@@ -1,0 +1,8 @@
+type Review {
+  product: Product!
+  score: Int!
+}
+
+type Product @key(fields: "id", resolvable: false) {
+  id: ID!
+}

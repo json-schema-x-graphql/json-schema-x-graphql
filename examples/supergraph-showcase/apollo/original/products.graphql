@@ -1,0 +1,25 @@
+# Products subgraph — Apollo federation supergraph showcase ("Products world").
+#
+# Provenance (retrieved 2026-12-31, URLs verified reachable):
+#   https://www.apollographql.com/docs/graphos/schema-design/federated-schemas/entities/contribute-fields
+#     - "Contributing entity fields": Product @key(fields: "id") with id/name/price
+#     - "Contributing computed entity fields": Products subgraph also defines size/weight
+#   https://www.apollographql.com/docs/graphos/schema-design/federated-schemas/entities/resolve-another-subgraphs-fields
+#     - "Using @shareable": name: String! @shareable
+#
+# The docs examples show entities only (no Query root). The `type Query` block
+# below was ADDED by this repo — it is not part of the published docs example —
+# because the composition tooling requires a query root in at least one
+# subgraph. See examples/supergraph-showcase/apollo/README.md ("Known gaps").
+type Product @key(fields: "id") {
+  id: ID!
+  name: String! @shareable
+  price: Int
+  size: Int
+  weight: Int
+}
+
+type Query {
+  product(id: ID!): Product
+  products: [Product!]!
+}

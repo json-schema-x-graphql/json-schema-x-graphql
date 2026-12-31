@@ -1,0 +1,458 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "GitHub repository subgraph schema",
+  "description": "Repository and git-reference domain: owns Repository and Ref; reaches into the issues domain via Repository.issues and Repository.label. Source subset extracted from the GitHub GraphQL API (see original/repository.graphql for provenance); federation design per docs/plans/FEDERATION_EXAMPLES_PLAN.md.",
+  "type": "object",
+  "x-graphql-schema-config": {
+    "federationVersion": "V2"
+  },
+  "definitions": {
+    "Repository": {
+      "type": "object",
+      "x-graphql-type-name": "Repository",
+      "x-graphql-type-kind": "OBJECT",
+      "description": "A repository contains the content for a project.",
+      "x-graphql-federation-keys": [
+        "id"
+      ],
+      "properties": {
+        "createdAt": {
+          "type": "string",
+          "x-graphql-field-type": "DateTime",
+          "x-graphql-field-non-null": true
+        },
+        "defaultBranchRef": {
+          "type": "object",
+          "x-graphql-field-type": "Ref"
+        },
+        "description": {
+          "type": "string"
+        },
+        "diskUsage": {
+          "type": "integer"
+        },
+        "forkCount": {
+          "type": "integer",
+          "x-graphql-field-non-null": true
+        },
+        "hasIssuesEnabled": {
+          "type": "boolean",
+          "x-graphql-field-non-null": true
+        },
+        "id": {
+          "type": "string",
+          "x-graphql-field-type": "ID",
+          "x-graphql-field-non-null": true
+        },
+        "isArchived": {
+          "type": "boolean",
+          "x-graphql-field-non-null": true
+        },
+        "isFork": {
+          "type": "boolean",
+          "x-graphql-field-non-null": true
+        },
+        "isPrivate": {
+          "type": "boolean",
+          "x-graphql-field-non-null": true
+        },
+        "issues": {
+          "type": "object",
+          "x-graphql-field-type": "IssueConnection",
+          "x-graphql-field-non-null": true,
+          "x-graphql-arguments": {
+            "after": {
+              "x-graphql-type": "String"
+            },
+            "before": {
+              "x-graphql-type": "String"
+            },
+            "first": {
+              "x-graphql-type": "Int"
+            },
+            "last": {
+              "x-graphql-type": "Int"
+            },
+            "states": {
+              "x-graphql-type": "[IssueState!]"
+            }
+          }
+        },
+        "label": {
+          "type": "object",
+          "x-graphql-field-type": "Label",
+          "x-graphql-arguments": {
+            "name": {
+              "x-graphql-type": "String!"
+            }
+          }
+        },
+        "name": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "nameWithOwner": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "owner": {
+          "type": "object",
+          "x-graphql-field-type": "RepositoryOwner",
+          "x-graphql-field-non-null": true
+        },
+        "pushedAt": {
+          "type": "string",
+          "x-graphql-field-type": "DateTime"
+        },
+        "resourcePath": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true
+        },
+        "stargazerCount": {
+          "type": "integer",
+          "x-graphql-field-non-null": true
+        },
+        "updatedAt": {
+          "type": "string",
+          "x-graphql-field-type": "DateTime",
+          "x-graphql-field-non-null": true
+        },
+        "url": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true
+        },
+        "visibility": {
+          "type": "string",
+          "x-graphql-field-type": "RepositoryVisibility",
+          "x-graphql-field-non-null": true
+        }
+      },
+      "required": [
+        "createdAt",
+        "forkCount",
+        "hasIssuesEnabled",
+        "id",
+        "isArchived",
+        "isFork",
+        "isPrivate",
+        "issues",
+        "name",
+        "nameWithOwner",
+        "owner",
+        "resourcePath",
+        "stargazerCount",
+        "updatedAt",
+        "url",
+        "visibility"
+      ]
+    },
+    "Ref": {
+      "type": "object",
+      "x-graphql-type-name": "Ref",
+      "x-graphql-type-kind": "OBJECT",
+      "description": "Represents a Git reference.",
+      "x-graphql-federation-keys": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "x-graphql-field-type": "ID",
+          "x-graphql-field-non-null": true
+        },
+        "name": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "prefix": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "repository": {
+          "type": "object",
+          "x-graphql-field-type": "Repository",
+          "x-graphql-field-non-null": true
+        },
+        "target": {
+          "type": "object",
+          "x-graphql-field-type": "GitObject"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "prefix",
+        "repository"
+      ]
+    },
+    "GitObject": {
+      "type": "object",
+      "x-graphql-type-name": "GitObject",
+      "x-graphql-type-kind": "INTERFACE",
+      "description": "Represents a Git object.",
+      "properties": {
+        "abbreviatedOid": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "commitResourcePath": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true
+        },
+        "commitUrl": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true
+        },
+        "id": {
+          "type": "string",
+          "x-graphql-field-type": "ID",
+          "x-graphql-field-non-null": true
+        },
+        "oid": {
+          "type": "string",
+          "x-graphql-field-type": "GitObjectID",
+          "x-graphql-field-non-null": true
+        },
+        "repository": {
+          "type": "object",
+          "x-graphql-field-type": "Repository",
+          "x-graphql-field-non-null": true
+        }
+      },
+      "required": [
+        "abbreviatedOid",
+        "commitResourcePath",
+        "commitUrl",
+        "id",
+        "oid",
+        "repository"
+      ]
+    },
+    "RepositoryOwner": {
+      "type": "object",
+      "x-graphql-type-name": "RepositoryOwner",
+      "x-graphql-type-kind": "INTERFACE",
+      "description": "Represents an owner of a Repository.",
+      "properties": {
+        "avatarUrl": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true,
+          "x-graphql-arguments": {
+            "size": {
+              "x-graphql-type": "Int"
+            }
+          }
+        },
+        "id": {
+          "type": "string",
+          "x-graphql-field-type": "ID",
+          "x-graphql-field-non-null": true
+        },
+        "login": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "url": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true
+        }
+      },
+      "required": [
+        "avatarUrl",
+        "id",
+        "login",
+        "url"
+      ]
+    },
+    "IssueConnection": {
+      "type": "object",
+      "x-graphql-type-name": "IssueConnection",
+      "x-graphql-type-kind": "OBJECT",
+      "description": "The connection type for Issue.",
+      "properties": {
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "x-graphql-field-type": "IssueEdge"
+          },
+          "x-graphql-field-type": "[IssueEdge]"
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "x-graphql-field-type": "Issue"
+          },
+          "x-graphql-field-type": "[Issue]"
+        },
+        "pageInfo": {
+          "type": "object",
+          "x-graphql-field-type": "PageInfo",
+          "x-graphql-field-non-null": true
+        },
+        "totalCount": {
+          "type": "integer",
+          "x-graphql-field-non-null": true
+        }
+      },
+      "required": [
+        "pageInfo",
+        "totalCount"
+      ]
+    },
+    "IssueEdge": {
+      "type": "object",
+      "x-graphql-type-name": "IssueEdge",
+      "x-graphql-type-kind": "OBJECT",
+      "description": "An edge in a connection.",
+      "properties": {
+        "cursor": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "node": {
+          "type": "object",
+          "x-graphql-field-type": "Issue"
+        }
+      },
+      "required": [
+        "cursor"
+      ]
+    },
+    "PageInfo": {
+      "type": "object",
+      "x-graphql-type-name": "PageInfo",
+      "x-graphql-type-kind": "OBJECT",
+      "description": "Information about pagination in a connection.",
+      "properties": {
+        "endCursor": {
+          "type": "string"
+        },
+        "hasNextPage": {
+          "type": "boolean",
+          "x-graphql-field-non-null": true
+        },
+        "hasPreviousPage": {
+          "type": "boolean",
+          "x-graphql-field-non-null": true
+        },
+        "startCursor": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "hasNextPage",
+        "hasPreviousPage"
+      ]
+    },
+    "IssueState": {
+      "type": "string",
+      "x-graphql-type-name": "IssueState",
+      "x-graphql-type-kind": "ENUM",
+      "enum": [
+        "CLOSED",
+        "OPEN"
+      ],
+      "description": "The possible states of an issue."
+    },
+    "RepositoryVisibility": {
+      "type": "string",
+      "x-graphql-type-name": "RepositoryVisibility",
+      "x-graphql-type-kind": "ENUM",
+      "enum": [
+        "INTERNAL",
+        "PRIVATE",
+        "PUBLIC"
+      ],
+      "description": "The repository's visibility level."
+    },
+    "URI": {
+      "type": "string",
+      "x-graphql-type-name": "URI",
+      "x-graphql-type-kind": "SCALAR",
+      "x-graphql-scalar": "URI",
+      "description": "An RFC 3986, RFC 3987, and RFC 6570 (level 4) compliant URI string."
+    },
+    "DateTime": {
+      "type": "string",
+      "x-graphql-type-name": "DateTime",
+      "x-graphql-type-kind": "SCALAR",
+      "x-graphql-scalar": "DateTime",
+      "description": "An ISO-8601 encoded UTC date string."
+    },
+    "GitObjectID": {
+      "type": "string",
+      "x-graphql-type-name": "GitObjectID",
+      "x-graphql-type-kind": "SCALAR",
+      "x-graphql-scalar": "GitObjectID",
+      "description": "A Git object ID."
+    },
+    "IssueExt": {
+      "type": "object",
+      "x-graphql-type-name": "Issue",
+      "x-graphql-type-kind": "OBJECT",
+      "x-graphql-federation-extends": true,
+      "x-graphql-federation-keys": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "x-graphql-field-type": "ID",
+          "x-graphql-field-non-null": true,
+          "x-graphql-federation-external": true
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "LabelExt": {
+      "type": "object",
+      "x-graphql-type-name": "Label",
+      "x-graphql-type-kind": "OBJECT",
+      "x-graphql-federation-extends": true,
+      "x-graphql-federation-keys": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "x-graphql-field-type": "ID",
+          "x-graphql-field-non-null": true,
+          "x-graphql-federation-external": true
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "Query": {
+      "type": "object",
+      "x-graphql-type-name": "Query",
+      "x-graphql-type-kind": "OBJECT",
+      "description": "Subgraph entry point for the repository domain.",
+      "properties": {
+        "repository": {
+          "type": "object",
+          "x-graphql-field-type": "Repository",
+          "x-graphql-arguments": {
+            "name": {
+              "x-graphql-type": "String!"
+            },
+            "owner": {
+              "x-graphql-type": "String!"
+            }
+          }
+        }
+      }
+    }
+  }
+}

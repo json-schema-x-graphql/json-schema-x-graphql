@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Reviews Service Schema",
+  "description": "Reviews subgraph of the Apollo federation supergraph showcase. Defines the Review entity and a non-resolvable Product stub (@key with resolvable: false, expressed via the object form of x-graphql-federation-keys per FEDERATION_EXAMPLES_PLAN.md Pattern 3). Converted with options { federationVersion: \"V2\", includeFederationDirectives: true, includeOperationalTypes: true } (see README.md).",
+  "type": "object",
+  "definitions": {
+    "Review": {
+      "type": "object",
+      "x-graphql-type-name": "Review",
+      "x-graphql-type-kind": "OBJECT",
+      "properties": {
+        "product": {
+          "type": "object",
+          "x-graphql-field-type": "Product",
+          "x-graphql-field-non-null": true
+        },
+        "score": {
+          "type": "integer",
+          "x-graphql-field-non-null": true
+        }
+      },
+      "required": ["product", "score"]
+    },
+    "Product": {
+      "type": "object",
+      "x-graphql-type-name": "Product",
+      "x-graphql-type-kind": "OBJECT",
+      "x-graphql-federation-keys": [
+        {
+          "fields": "id",
+          "resolvable": false
+        }
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "x-graphql-field-type": "ID",
+          "x-graphql-field-non-null": true
+        }
+      },
+      "required": ["id"]
+    }
+  }
+}

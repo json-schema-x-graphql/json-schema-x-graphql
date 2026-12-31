@@ -1,0 +1,160 @@
+# GitHub GraphQL API — extracted source subset for the "pull-requests" subgraph.
+#
+# Source: octokit/graphql-schema — "GitHub's GraphQL Schema with validation. Automatically updated."
+#   (public mirror of the GitHub GraphQL API schema served at https://api.github.com/graphql)
+# URL:    https://github.com/octokit/graphql-schema/blob/35101cbbe5e9d8aaf38d8436a0d2db11c8e93c9e/schema.graphql
+# Commit: 35101cbbe5e9d8aaf38d8436a0d2db11c8e93c9e (2026-11-29)
+# File:   schema.graphql, 1,519,559 bytes,
+#         sha256 50f341397d0141b476032a7d33f932a20f51cb65bdd3524e0f5b775a9d5b2bc7
+# Retrieved: 2026-12-31   License: MIT
+#
+# Subset rules (full rationale: examples/supergraph-showcase/github/README.md):
+# - Types, fields, enum values and field types are verbatim from the source;
+#   field order follows the source. Connection/query argument lists are subsets.
+# - Type-level descriptions are verbatim; field-, argument- and enum-value-level
+#   descriptions are omitted for brevity. implements lists are trimmed to the
+#   interfaces declared in this file.
+# - This file is a pure source extraction: it carries NO federation annotations.
+#   The @key/@extends/@external decomposition design lives in
+#   examples/supergraph-showcase/github/schemas/pull-requests.json.
+# - Cross-domain references (e.g. Repository from the issues domain) are intentionally
+#   unresolved here; each domain file only declares the types it owns or shapes.
+#
+# Types in this file:
+#   - PullRequest (OBJECT)
+#   - PullRequestReview (OBJECT)
+#   - PullRequestReviewThread (OBJECT)
+#   - Commit (OBJECT)
+#   - GitObject (INTERFACE)
+#   - Actor (INTERFACE)
+#   - PullRequestState (ENUM)
+#   - PullRequestReviewDecision (ENUM)
+#   - PullRequestReviewState (ENUM)
+#   - MergeableState (ENUM)
+#   - URI (SCALAR)
+#   - DateTime (SCALAR)
+#   - GitObjectID (SCALAR)
+
+"""A repository pull request."""
+type PullRequest {
+  additions: Int!
+  author: Actor
+  baseRef: Ref
+  baseRefName: String!
+  body: String!
+  changedFiles: Int!
+  closedAt: DateTime
+  createdAt: DateTime!
+  deletions: Int!
+  headRef: Ref
+  headRefName: String!
+  id: ID!
+  isDraft: Boolean!
+  mergeable: MergeableState!
+  merged: Boolean!
+  mergedAt: DateTime
+  number: Int!
+  repository: Repository!
+  reviewDecision: PullRequestReviewDecision
+  state: PullRequestState!
+  title: String!
+  updatedAt: DateTime!
+  url: URI!
+}
+
+"""A review object for a given pull request."""
+type PullRequestReview {
+  author: Actor
+  body: String!
+  commit: Commit
+  createdAt: DateTime!
+  id: ID!
+  pullRequest: PullRequest!
+  state: PullRequestReviewState!
+  url: URI!
+}
+
+"""A threaded list of comments for a given pull request."""
+type PullRequestReviewThread {
+  id: ID!
+  isCollapsed: Boolean!
+  isOutdated: Boolean!
+  isResolved: Boolean!
+  path: String!
+  pullRequest: PullRequest!
+}
+
+"""Represents a Git commit."""
+type Commit implements GitObject {
+  abbreviatedOid: String!
+  additions: Int!
+  changedFiles: Int!
+  commitResourcePath: URI!
+  commitUrl: URI!
+  committedDate: DateTime!
+  deletions: Int!
+  id: ID!
+  message: String!
+  messageBody: String!
+  oid: GitObjectID!
+  repository: Repository!
+  url: URI!
+}
+
+"""Represents a Git object."""
+interface GitObject {
+  abbreviatedOid: String!
+  commitResourcePath: URI!
+  commitUrl: URI!
+  id: ID!
+  oid: GitObjectID!
+  repository: Repository!
+}
+
+"""
+Represents an object which can take actions on GitHub. Typically a User or Bot.
+"""
+interface Actor {
+  avatarUrl(size: Int): URI!
+  login: String!
+  url: URI!
+}
+
+"""The possible states of a pull request."""
+enum PullRequestState {
+  CLOSED
+  MERGED
+  OPEN
+}
+
+"""The review status of a pull request."""
+enum PullRequestReviewDecision {
+  APPROVED
+  CHANGES_REQUESTED
+  REVIEW_REQUIRED
+}
+
+"""The possible states of a pull request review."""
+enum PullRequestReviewState {
+  APPROVED
+  CHANGES_REQUESTED
+  COMMENTED
+  DISMISSED
+  PENDING
+}
+
+"""Whether or not a PullRequest can be merged."""
+enum MergeableState {
+  CONFLICTING
+  MERGEABLE
+  UNKNOWN
+}
+
+"""An RFC 3986, RFC 3987, and RFC 6570 (level 4) compliant URI string."""
+scalar URI
+
+"""An ISO-8601 encoded UTC date string."""
+scalar DateTime
+
+"""A Git object ID."""
+scalar GitObjectID

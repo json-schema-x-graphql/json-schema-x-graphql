@@ -24,6 +24,14 @@ export default {
   "x-graphql": "x-graphql Extensions",
   reference: "x-graphql Reference",
   federation: "Apollo Federation",
+  "-- supergraph-showcase": {
+    type: "separator",
+    title: "Supergraph Showcase",
+  },
+  "supergraph-examples": "Overview",
+  "supergraph-apollo": "Apollo Products World",
+  "supergraph-wundergraph": "WunderGraph Demo",
+  "supergraph-github": "GitHub API Decomposition",
   cli: "CLI",
   "-- concepts": {
     type: "separator",

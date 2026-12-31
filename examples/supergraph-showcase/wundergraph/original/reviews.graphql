@@ -1,0 +1,39 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# PROVENANCE — genuine WunderGraph source (not a reconstruction)
+#
+# Source file : federation/services/reviews/schema.graphql
+# Repository  : https://github.com/wundergraph/wundergraph-demo
+#               (official WunderGraph org, public, not archived; created 2021-01-12,
+#               last push 2022-12-20, 71 stars at retrieval time)
+# Direct URL  : https://github.com/wundergraph/wundergraph-demo/blob/main/federation/services/reviews/schema.graphql
+# Retrieved   : 2026-12-31 via GitHub API
+#               (git blob 9d7a46dacb92af90d24d260ae528891817b201f8,
+#               decoded from base64; byte length verified against the API-reported size)
+#
+# Context     : wundergraph-demo is WunderGraph's Platform-era demo showing how to combine
+#               "4 Apollo GraphQL SubGraphs (Accounts, Inventory, Products, Reviews) combined
+#               as a SuperGraph" with REST/GraphQL APIs and serve it from Next.js (repo README).
+#               The four subgraphs were Go/gqlgen services composed by WunderGraph's
+#               inspect.federation() gateway engine. The domain model follows the canonical
+#               Apollo Federation users/products/reviews example that WunderGraph repackaged.
+#               Reviews service — owns the Review entity (@provides the author username); extends User and Product with their reviews.
+#
+# Everything below this header is the VERBATIM original SDL (only the header was added).
+# ──────────────────────────────────────────────────────────────────────────────
+type Review @key(fields: "id") {
+  id: ID!
+  body: String
+  author: User @provides(fields: "username")
+  product: Product
+}
+
+type User @extends @key(fields: "id") {
+  id: ID! @external
+  username: String @external
+  reviews: [Review]
+}
+
+type Product @extends @key(fields: "upc") {
+  upc: String! @external
+  reviews: [Review]
+}

@@ -1,0 +1,21 @@
+# Regenerated from schemas/products.json by verify.mjs --write
+# (source of truth: schemas/products.json — do not edit by hand)
+
+extend type Query @extends {
+  topProducts(first: Int = 5, random: Boolean): [Product]
+}
+
+type Product @key(fields: "upc") {
+  upc: String!
+  name: String
+  price: Int
+  weight: Int
+}
+
+extend type Subscription @extends {
+  updatedPrice: Product!
+}
+
+extend type Mutation @extends {
+  setPrice(upc: String!, price: Int!): Product
+}

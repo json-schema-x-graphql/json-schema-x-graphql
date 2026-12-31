@@ -1,0 +1,132 @@
+---
+title: WunderGraph Supergraph Example
+---
+
+# WunderGraph Supergraph Example
+
+A federation supergraph example built from a **genuine WunderGraph demo**: the
+four Apollo Federation subgraphs (Accounts, Inventory, Products, Reviews) from
+[`wundergraph/wundergraph-demo`](https://github.com/wundergraph/wundergraph-demo),
+converted to JSON Schema with `x-graphql` federation extensions, regenerated to
+subgraph SDL with the Node converter, and composed into a supergraph with the
+repo's composition tooling (`@theguild/federation-composition`).
+
+This is **not a reconstruction** — the source SDL was retrieved verbatim from
+the public WunderGraph org repository (byte-length verified against the GitHub
+API, retrieved 2026-12-31). The domain model is the canonical Apollo Federation
+users/products/reviews example that WunderGraph repackaged as a gateway demo;
+the provenance headers in the example say exactly this.
+
+## WunderGraph research findings (2026-12-31)
+
+The user-facing question this example answers: _does WunderGraph have a public
+supergraph example?_ Findings, with URLs and status:
+
+- **`wundergraph/wundergraph-demo`** — public, not archived (created 2021-01,
+  last push 2022-12). Its README describes combining "4 Apollo GraphQL
+  SubGraphs (Accounts, Inventory, Products, Reviews) combined as a SuperGraph"
+  with REST/GraphQL APIs and serving it from Next.js. The four subgraph
+  `schema.graphql` files under `federation/services/` are the source used here.
+- **`wundergraph/wundergraph`** (the original OSS TypeScript framework) —
+  **404, deleted from GitHub**. A Wayback Machine snapshot from 2023-01-11
+  confirms it existed; the Platform-era composition code is no longer public.
+- **docs.wundergraph.com** — now serves **Cosmo** documentation (WunderGraph's
+  current product, Federation v1+v2 management). The original WunderGraph
+  Platform docs are no longer served from that domain.
+- **"currency-converter" / "space-fleet" WunderGraph examples** — **no such
+  public repositories exist** (GitHub repo searches: 0 results each; absent
+  from the org's repository list). General web search was blocked at research
+  time (bot challenge; Internet Archive CDX offline), so non-GitHub mentions
+  could not be exhaustively ruled out — but no public code artifact under
+  either name exists.
+- **`wundergraph/cosmo-federation-demos`** — public Cosmo-era federation demos
+  (employees/family/hobbies/mood/products subgraphs, Go + TypeScript). A
+  related reference, but later than and branded differently from the
+  WunderGraph Platform demo mirrored here.
+
+## The decomposition
+
+Four subgraphs, two shared entities:
+
+| Subgraph    | Owns                     | Extends                                                                           | Notable directives                                                                        |
+| ----------- | ------------------------ | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `accounts`  | `User` (`@key "id"`)     | `Query` (`me`)                                                                    | —                                                                                         |
+| `products`  | `Product` (`@key "upc"`) | `Query` (`topProducts`), `Mutation` (`setPrice`), `Subscription` (`updatedPrice`) | argument defaults (`first: Int = 5`)                                                      |
+| `inventory` | —                        | `Product`                                                                         | `@external` (upc/weight/price), `@requires(fields: "price weight")` on `shippingEstimate` |
+| `reviews`   | `Review` (`@key "id"`)   | `User`, `Product`                                                                 | `@provides(fields: "username")` on `Review.author`, `@external` key fields                |
+
+Each subgraph lives in `examples/supergraph-showcase/wundergraph/`:
+
+```
+original/<service>.graphql    verbatim WunderGraph SDL + provenance header
+schemas/<service>.json        JSON Schema with x-graphql-federation-* extensions
+generated/<service>.graphql   SDL regenerated from schemas/ (Node converter)
+generated/supergraph.graphql  composed supergraph (join spec, 4 graphs)
+verify.mjs                    hermetic round-trip verifier
+README.md                     research findings, mapping, gaps
+```
+
+## Mapping
+
+The JSON Schemas follow the mappings in
+`docs/plans/FEDERATION_EXAMPLES_PLAN.md`:
+
+| Federation directive       | `x-graphql` extension                   |
+| -------------------------- | --------------------------------------- |
+| `@key(fields: "id")`       | `"x-graphql-federation-keys": ["id"]`   |
+| `@extends` / `extend type` | `"x-graphql-federation-extends": true`  |
+| `@external`                | `"x-graphql-federation-external": true` |
+| `@requires(fields: "…")`   | `"x-graphql-federation-requires": "…"`  |
+| `@provides(fields: "…")`   | `"x-graphql-federation-provides": "…"`  |
+
+Two converter specifics worth knowing:
+
+- Pass `excludeTypes: []` — the converter's default _excludes_
+  `Query`/`Mutation`/`Subscription`, which would silently drop the root types.
+- The original gqlgen-style `type Query @extends` is not exactly expressible:
+  `x-graphql-federation-extends` drives both the `extend` keyword and the
+  `@extends` directive, so the output is `extend type Query @extends`
+  (extension-ness and directive preserved; composition-identical). Directive
+  order also differs (`@key` before `@extends`) — insignificant in GraphQL, so
+  the verifier compares parsed semantics, not bytes.
+
+## Reproduce
+
+From the repository root (Node 24, dependencies already installed):
+
+```sh
+node examples/supergraph-showcase/wundergraph/verify.mjs          # verify
+node examples/supergraph-showcase/wundergraph/verify.mjs --write  # refresh generated/
+```
+
+`verify.mjs` is hermetic (no network, finishes in seconds) and checks, in
+order: conversion succeeds → regenerated and original SDL parse → each
+subgraph validates with `@apollo/subgraph` `buildSubgraphSchema` → the four
+subgraphs compose with `@theguild/federation-composition` → semantic fidelity
+per subgraph (every original type/field/`@key` entity present with the same
+kinds, types, argument defaults and directive semantics) → supergraph-level
+checks (entity keys `User@{accounts,reviews}#id`,
+`Product@{inventory,products,reviews}#upc`, `Review@reviews#id`, root fields,
+`@requires`/`@provides` surviving composition) → `generated/` artifacts still
+match a fresh regeneration. Exit 0 on pass, 1 on fail with diff-style output.
+
+## Round-trip results
+
+Last run (2026-12-31): **PASS** — 4 subgraphs, 10 types, 25 fields, 6 entity
+keys verified; zero warnings (the regenerated output adds nothing beyond the
+original); composed supergraph is 3,052 bytes with all four graphs and intact
+`@join__type`/`@join__field` metadata. The verifier is negative-tested: removing
+a `@key` from a schema fails the run (caught by both the fidelity check and by
+composition itself).
+
+## Known gaps
+
+- Federation _subscriptions_ (`Subscription.updatedPrice`) round-trip and
+  compose as SDL, but running the demo end-to-end needs the original Go/gqlgen
+  services and a WunderGraph/Cosmo router — out of scope here.
+- No `extend schema @link(…)` federation-v2 link statements are emitted (plain
+  directive-style SDL, like the repo's other generated federation artifacts);
+  composition tooling detects federation by directives.
+- The WunderGraph Platform-era framework source is no longer public
+  (`wundergraph/wundergraph` 404s); the demo repo's SDL is the most faithful
+  available artifact.
