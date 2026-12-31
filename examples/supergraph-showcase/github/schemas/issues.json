@@ -1,0 +1,488 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "GitHub issues subgraph schema",
+  "description": "Issues domain: owns Issue, IssueComment, Label, Milestone; reaches Repository (entity extension) and User (entity extension via IssueComment.pinnedBy); exposes the Actor interface for author fields. Source subset extracted from the GitHub GraphQL API (see original/issues.graphql for provenance); federation design per docs/plans/FEDERATION_EXAMPLES_PLAN.md.",
+  "type": "object",
+  "x-graphql-schema-config": {
+    "federationVersion": "V2"
+  },
+  "definitions": {
+    "Issue": {
+      "type": "object",
+      "x-graphql-type-name": "Issue",
+      "x-graphql-type-kind": "OBJECT",
+      "description": "An Issue is a place to discuss ideas, enhancements, tasks, and bugs for a project.",
+      "x-graphql-federation-keys": [
+        "id"
+      ],
+      "properties": {
+        "author": {
+          "type": "object",
+          "x-graphql-field-type": "Actor"
+        },
+        "body": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "closedAt": {
+          "type": "string",
+          "x-graphql-field-type": "DateTime"
+        },
+        "comments": {
+          "type": "object",
+          "x-graphql-field-type": "IssueCommentConnection",
+          "x-graphql-field-non-null": true,
+          "x-graphql-arguments": {
+            "after": {
+              "x-graphql-type": "String"
+            },
+            "before": {
+              "x-graphql-type": "String"
+            },
+            "first": {
+              "x-graphql-type": "Int"
+            },
+            "last": {
+              "x-graphql-type": "Int"
+            }
+          }
+        },
+        "createdAt": {
+          "type": "string",
+          "x-graphql-field-type": "DateTime",
+          "x-graphql-field-non-null": true
+        },
+        "id": {
+          "type": "string",
+          "x-graphql-field-type": "ID",
+          "x-graphql-field-non-null": true
+        },
+        "milestone": {
+          "type": "object",
+          "x-graphql-field-type": "Milestone"
+        },
+        "number": {
+          "type": "integer",
+          "x-graphql-field-non-null": true
+        },
+        "repository": {
+          "type": "object",
+          "x-graphql-field-type": "Repository",
+          "x-graphql-field-non-null": true
+        },
+        "state": {
+          "type": "string",
+          "x-graphql-field-type": "IssueState",
+          "x-graphql-field-non-null": true
+        },
+        "title": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "updatedAt": {
+          "type": "string",
+          "x-graphql-field-type": "DateTime",
+          "x-graphql-field-non-null": true
+        },
+        "url": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true
+        }
+      },
+      "required": [
+        "body",
+        "comments",
+        "createdAt",
+        "id",
+        "number",
+        "repository",
+        "state",
+        "title",
+        "updatedAt",
+        "url"
+      ]
+    },
+    "IssueComment": {
+      "type": "object",
+      "x-graphql-type-name": "IssueComment",
+      "x-graphql-type-kind": "OBJECT",
+      "description": "Represents a comment on an Issue.",
+      "x-graphql-federation-keys": [
+        "id"
+      ],
+      "properties": {
+        "author": {
+          "type": "object",
+          "x-graphql-field-type": "Actor"
+        },
+        "body": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "createdAt": {
+          "type": "string",
+          "x-graphql-field-type": "DateTime",
+          "x-graphql-field-non-null": true
+        },
+        "id": {
+          "type": "string",
+          "x-graphql-field-type": "ID",
+          "x-graphql-field-non-null": true
+        },
+        "issue": {
+          "type": "object",
+          "x-graphql-field-type": "Issue",
+          "x-graphql-field-non-null": true
+        },
+        "pinnedBy": {
+          "type": "object",
+          "x-graphql-field-type": "User"
+        },
+        "repository": {
+          "type": "object",
+          "x-graphql-field-type": "Repository",
+          "x-graphql-field-non-null": true
+        },
+        "updatedAt": {
+          "type": "string",
+          "x-graphql-field-type": "DateTime",
+          "x-graphql-field-non-null": true
+        },
+        "url": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true
+        }
+      },
+      "required": [
+        "body",
+        "createdAt",
+        "id",
+        "issue",
+        "repository",
+        "updatedAt",
+        "url"
+      ]
+    },
+    "Label": {
+      "type": "object",
+      "x-graphql-type-name": "Label",
+      "x-graphql-type-kind": "OBJECT",
+      "description": "A label for categorizing Issues, Pull Requests, Milestones, or Discussions with a given Repository.",
+      "x-graphql-federation-keys": [
+        "id"
+      ],
+      "properties": {
+        "color": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "description": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string",
+          "x-graphql-field-type": "ID",
+          "x-graphql-field-non-null": true
+        },
+        "name": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "repository": {
+          "type": "object",
+          "x-graphql-field-type": "Repository",
+          "x-graphql-field-non-null": true
+        },
+        "url": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true
+        }
+      },
+      "required": [
+        "color",
+        "id",
+        "name",
+        "repository",
+        "url"
+      ]
+    },
+    "Milestone": {
+      "type": "object",
+      "x-graphql-type-name": "Milestone",
+      "x-graphql-type-kind": "OBJECT",
+      "description": "Represents a Milestone object on a given repository.",
+      "x-graphql-federation-keys": [
+        "id"
+      ],
+      "properties": {
+        "createdAt": {
+          "type": "string",
+          "x-graphql-field-type": "DateTime",
+          "x-graphql-field-non-null": true
+        },
+        "description": {
+          "type": "string"
+        },
+        "dueOn": {
+          "type": "string",
+          "x-graphql-field-type": "DateTime"
+        },
+        "id": {
+          "type": "string",
+          "x-graphql-field-type": "ID",
+          "x-graphql-field-non-null": true
+        },
+        "number": {
+          "type": "integer",
+          "x-graphql-field-non-null": true
+        },
+        "progressPercentage": {
+          "type": "number",
+          "x-graphql-field-non-null": true
+        },
+        "repository": {
+          "type": "object",
+          "x-graphql-field-type": "Repository",
+          "x-graphql-field-non-null": true
+        },
+        "state": {
+          "type": "string",
+          "x-graphql-field-type": "MilestoneState",
+          "x-graphql-field-non-null": true
+        },
+        "title": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "updatedAt": {
+          "type": "string",
+          "x-graphql-field-type": "DateTime",
+          "x-graphql-field-non-null": true
+        },
+        "url": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true
+        }
+      },
+      "required": [
+        "createdAt",
+        "id",
+        "number",
+        "progressPercentage",
+        "repository",
+        "state",
+        "title",
+        "updatedAt",
+        "url"
+      ]
+    },
+    "Actor": {
+      "type": "object",
+      "x-graphql-type-name": "Actor",
+      "x-graphql-type-kind": "INTERFACE",
+      "description": "Represents an object which can take actions on GitHub. Typically a User or Bot.",
+      "properties": {
+        "avatarUrl": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true,
+          "x-graphql-arguments": {
+            "size": {
+              "x-graphql-type": "Int"
+            }
+          }
+        },
+        "login": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "url": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true
+        }
+      },
+      "required": [
+        "avatarUrl",
+        "login",
+        "url"
+      ]
+    },
+    "IssueCommentConnection": {
+      "type": "object",
+      "x-graphql-type-name": "IssueCommentConnection",
+      "x-graphql-type-kind": "OBJECT",
+      "description": "The connection type for IssueComment.",
+      "properties": {
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "x-graphql-field-type": "IssueCommentEdge"
+          },
+          "x-graphql-field-type": "[IssueCommentEdge]"
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "x-graphql-field-type": "IssueComment"
+          },
+          "x-graphql-field-type": "[IssueComment]"
+        },
+        "pageInfo": {
+          "type": "object",
+          "x-graphql-field-type": "PageInfo",
+          "x-graphql-field-non-null": true
+        },
+        "totalCount": {
+          "type": "integer",
+          "x-graphql-field-non-null": true
+        }
+      },
+      "required": [
+        "pageInfo",
+        "totalCount"
+      ]
+    },
+    "IssueCommentEdge": {
+      "type": "object",
+      "x-graphql-type-name": "IssueCommentEdge",
+      "x-graphql-type-kind": "OBJECT",
+      "description": "An edge in a connection.",
+      "properties": {
+        "cursor": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "node": {
+          "type": "object",
+          "x-graphql-field-type": "IssueComment"
+        }
+      },
+      "required": [
+        "cursor"
+      ]
+    },
+    "PageInfo": {
+      "type": "object",
+      "x-graphql-type-name": "PageInfo",
+      "x-graphql-type-kind": "OBJECT",
+      "description": "Information about pagination in a connection.",
+      "properties": {
+        "endCursor": {
+          "type": "string"
+        },
+        "hasNextPage": {
+          "type": "boolean",
+          "x-graphql-field-non-null": true
+        },
+        "hasPreviousPage": {
+          "type": "boolean",
+          "x-graphql-field-non-null": true
+        },
+        "startCursor": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "hasNextPage",
+        "hasPreviousPage"
+      ]
+    },
+    "IssueState": {
+      "type": "string",
+      "x-graphql-type-name": "IssueState",
+      "x-graphql-type-kind": "ENUM",
+      "enum": [
+        "CLOSED",
+        "OPEN"
+      ],
+      "description": "The possible states of an issue."
+    },
+    "MilestoneState": {
+      "type": "string",
+      "x-graphql-type-name": "MilestoneState",
+      "x-graphql-type-kind": "ENUM",
+      "enum": [
+        "CLOSED",
+        "OPEN"
+      ],
+      "description": "The possible states of a milestone."
+    },
+    "URI": {
+      "type": "string",
+      "x-graphql-type-name": "URI",
+      "x-graphql-type-kind": "SCALAR",
+      "x-graphql-scalar": "URI",
+      "description": "An RFC 3986, RFC 3987, and RFC 6570 (level 4) compliant URI string."
+    },
+    "DateTime": {
+      "type": "string",
+      "x-graphql-type-name": "DateTime",
+      "x-graphql-type-kind": "SCALAR",
+      "x-graphql-scalar": "DateTime",
+      "description": "An ISO-8601 encoded UTC date string."
+    },
+    "RepositoryExt": {
+      "type": "object",
+      "x-graphql-type-name": "Repository",
+      "x-graphql-type-kind": "OBJECT",
+      "x-graphql-federation-extends": true,
+      "x-graphql-federation-keys": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "x-graphql-field-type": "ID",
+          "x-graphql-field-non-null": true,
+          "x-graphql-federation-external": true
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "UserExt": {
+      "type": "object",
+      "x-graphql-type-name": "User",
+      "x-graphql-type-kind": "OBJECT",
+      "x-graphql-federation-extends": true,
+      "x-graphql-federation-keys": [
+        "login"
+      ],
+      "properties": {
+        "login": {
+          "type": "string",
+          "x-graphql-field-non-null": true,
+          "x-graphql-federation-external": true
+        }
+      },
+      "required": [
+        "login"
+      ]
+    },
+    "Query": {
+      "type": "object",
+      "x-graphql-type-name": "Query",
+      "x-graphql-type-kind": "OBJECT",
+      "description": "Subgraph entry point for the issues domain. Synthetic root field(s) marked in README; the GitHub API exposes these types via Query.node / connection fields excluded from this subset.",
+      "properties": {
+        "issue": {
+          "type": "object",
+          "x-graphql-field-type": "Issue",
+          "x-graphql-arguments": {
+            "id": {
+              "x-graphql-type": "ID!"
+            }
+          }
+        }
+      }
+    }
+  }
+}

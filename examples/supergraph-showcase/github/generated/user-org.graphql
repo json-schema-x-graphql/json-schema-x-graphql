@@ -1,0 +1,86 @@
+"""A user is an individual's account on GitHub that owns repositories and can make new content."""
+type User implements Actor & RepositoryOwner @key(fields: "login") {
+  avatarUrl(size: Int): URI!
+  bio: String
+  company: String
+  createdAt: DateTime!
+  id: ID!
+  location: String
+  login: String!
+  name: String
+  repositories(after: String, before: String, first: Int, last: Int, privacy: RepositoryPrivacy): RepositoryConnection!
+  updatedAt: DateTime!
+  url: URI!
+}
+
+"""An account on GitHub, with one or more owners, that has repositories, members and teams."""
+type Organization implements Actor & RepositoryOwner @key(fields: "login") {
+  avatarUrl(size: Int): URI!
+  createdAt: DateTime!
+  description: String
+  id: ID!
+  login: String!
+  name: String
+  url: URI!
+}
+
+"Represents an object which can take actions on GitHub. Typically a User or Bot."
+interface Actor {
+  avatarUrl(size: Int): URI!
+  login: String!
+  url: URI!
+}
+
+"Represents an owner of a Repository."
+interface RepositoryOwner {
+  avatarUrl(size: Int): URI!
+  id: ID!
+  login: String!
+  url: URI!
+}
+
+"A list of repositories owned by the subject."
+type RepositoryConnection {
+  edges: [RepositoryEdge]
+  nodes: [Repository]
+  pageInfo: PageInfo!
+  totalCount: Int!
+  totalDiskUsage: Int!
+}
+
+"An edge in a connection."
+type RepositoryEdge {
+  cursor: String!
+  node: Repository
+}
+
+"Information about pagination in a connection."
+type PageInfo {
+  endCursor: String
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+  startCursor: String
+}
+
+"The privacy of a repository"
+enum RepositoryPrivacy {
+  PRIVATE
+  PUBLIC
+}
+
+"An RFC 3986, RFC 3987, and RFC 6570 (level 4) compliant URI string."
+scalar URI
+
+"An ISO-8601 encoded UTC date string."
+scalar DateTime
+
+extend type Repository @key(fields: "id") @extends {
+  id: ID! @external
+}
+
+"Subgraph entry point for the user-org domain."
+type Query {
+  user(login: String!): User
+  organization(login: String!): Organization
+  repositoryOwner(login: String!): RepositoryOwner
+}

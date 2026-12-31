@@ -1,0 +1,63 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Products Service Schema",
+  "description": "Products subgraph of the Apollo federation supergraph showcase. Owns the Product entity and the supergraph Query root. Federation mappings follow docs/plans/FEDERATION_EXAMPLES_PLAN.md: @key -> x-graphql-federation-keys, @shareable -> x-graphql-federation-shareable. Converted with options { federationVersion: \"V2\", includeFederationDirectives: true, includeOperationalTypes: true } (see README.md).",
+  "type": "object",
+  "definitions": {
+    "Product": {
+      "type": "object",
+      "x-graphql-type-name": "Product",
+      "x-graphql-type-kind": "OBJECT",
+      "x-graphql-federation-keys": ["id"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "x-graphql-field-type": "ID",
+          "x-graphql-field-non-null": true
+        },
+        "name": {
+          "type": "string",
+          "x-graphql-field-non-null": true,
+          "x-graphql-federation-shareable": true
+        },
+        "price": {
+          "type": "integer",
+          "x-graphql-nullable": true
+        },
+        "size": {
+          "type": "integer",
+          "x-graphql-nullable": true
+        },
+        "weight": {
+          "type": "integer",
+          "x-graphql-nullable": true
+        }
+      },
+      "required": ["id", "name"]
+    },
+    "Query": {
+      "type": "object",
+      "x-graphql-type-name": "Query",
+      "x-graphql-type-kind": "OBJECT",
+      "properties": {
+        "product": {
+          "type": "object",
+          "x-graphql-field-type": "Product",
+          "x-graphql-arguments": {
+            "id": {
+              "x-graphql-type": "ID!"
+            }
+          }
+        },
+        "products": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Product"
+          },
+          "x-graphql-field-type": "[Product!]",
+          "x-graphql-field-non-null": true
+        }
+      }
+    }
+  }
+}

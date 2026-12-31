@@ -1,0 +1,31 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# PROVENANCE — genuine WunderGraph source (not a reconstruction)
+#
+# Source file : federation/services/accounts/schema.graphql
+# Repository  : https://github.com/wundergraph/wundergraph-demo
+#               (official WunderGraph org, public, not archived; created 2021-01-12,
+#               last push 2022-12-20, 71 stars at retrieval time)
+# Direct URL  : https://github.com/wundergraph/wundergraph-demo/blob/main/federation/services/accounts/schema.graphql
+# Retrieved   : 2026-12-31 via GitHub API
+#               (git blob db25b0e97b4bfea077f0fc1c3b3dbaa6cc0a6e39,
+#               decoded from base64; byte length verified against the API-reported size)
+#
+# Context     : wundergraph-demo is WunderGraph's Platform-era demo showing how to combine
+#               "4 Apollo GraphQL SubGraphs (Accounts, Inventory, Products, Reviews) combined
+#               as a SuperGraph" with REST/GraphQL APIs and serve it from Next.js (repo README).
+#               The four subgraphs were Go/gqlgen services composed by WunderGraph's
+#               inspect.federation() gateway engine. The domain model follows the canonical
+#               Apollo Federation users/products/reviews example that WunderGraph repackaged.
+#               Accounts service — owns the User entity; exposes Query.me (the authenticated user).
+#
+# Everything below this header is the VERBATIM original SDL (only the header was added).
+# ──────────────────────────────────────────────────────────────────────────────
+type Query @extends {
+  me: User
+}
+
+type User @key(fields: "id") {
+  id: ID!
+  name: String
+  username: String
+}

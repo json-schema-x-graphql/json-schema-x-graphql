@@ -1,0 +1,12 @@
+# Regenerated from schemas/accounts.json by verify.mjs --write
+# (source of truth: schemas/accounts.json — do not edit by hand)
+
+extend type Query @extends {
+  me: User
+}
+
+type User @key(fields: "id") {
+  id: ID!
+  name: String
+  username: String
+}

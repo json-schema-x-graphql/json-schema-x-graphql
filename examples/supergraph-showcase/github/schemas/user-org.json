@@ -1,0 +1,396 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "GitHub user-org subgraph schema",
+  "description": "Identity domain: owns User and Organization; implements the Actor and RepositoryOwner interfaces; reaches the repository domain via User.repositories. Source subset extracted from the GitHub GraphQL API (see original/user-org.graphql for provenance); federation design per docs/plans/FEDERATION_EXAMPLES_PLAN.md.",
+  "type": "object",
+  "x-graphql-schema-config": {
+    "federationVersion": "V2"
+  },
+  "definitions": {
+    "User": {
+      "type": "object",
+      "x-graphql-type-name": "User",
+      "x-graphql-type-kind": "OBJECT",
+      "description": "A user is an individual's account on GitHub that owns repositories and can make new content.",
+      "x-graphql-type-implements": [
+        "Actor",
+        "RepositoryOwner"
+      ],
+      "x-graphql-federation-keys": [
+        "login"
+      ],
+      "properties": {
+        "avatarUrl": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true,
+          "x-graphql-arguments": {
+            "size": {
+              "x-graphql-type": "Int"
+            }
+          }
+        },
+        "bio": {
+          "type": "string"
+        },
+        "company": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "x-graphql-field-type": "DateTime",
+          "x-graphql-field-non-null": true
+        },
+        "id": {
+          "type": "string",
+          "x-graphql-field-type": "ID",
+          "x-graphql-field-non-null": true
+        },
+        "location": {
+          "type": "string"
+        },
+        "login": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "name": {
+          "type": "string"
+        },
+        "repositories": {
+          "type": "object",
+          "x-graphql-field-type": "RepositoryConnection",
+          "x-graphql-field-non-null": true,
+          "x-graphql-arguments": {
+            "after": {
+              "x-graphql-type": "String"
+            },
+            "before": {
+              "x-graphql-type": "String"
+            },
+            "first": {
+              "x-graphql-type": "Int"
+            },
+            "last": {
+              "x-graphql-type": "Int"
+            },
+            "privacy": {
+              "x-graphql-type": "RepositoryPrivacy"
+            }
+          }
+        },
+        "updatedAt": {
+          "type": "string",
+          "x-graphql-field-type": "DateTime",
+          "x-graphql-field-non-null": true
+        },
+        "url": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true
+        }
+      },
+      "required": [
+        "avatarUrl",
+        "createdAt",
+        "id",
+        "login",
+        "repositories",
+        "updatedAt",
+        "url"
+      ]
+    },
+    "Organization": {
+      "type": "object",
+      "x-graphql-type-name": "Organization",
+      "x-graphql-type-kind": "OBJECT",
+      "description": "An account on GitHub, with one or more owners, that has repositories, members and teams.",
+      "x-graphql-type-implements": [
+        "Actor",
+        "RepositoryOwner"
+      ],
+      "x-graphql-federation-keys": [
+        "login"
+      ],
+      "properties": {
+        "avatarUrl": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true,
+          "x-graphql-arguments": {
+            "size": {
+              "x-graphql-type": "Int"
+            }
+          }
+        },
+        "createdAt": {
+          "type": "string",
+          "x-graphql-field-type": "DateTime",
+          "x-graphql-field-non-null": true
+        },
+        "description": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string",
+          "x-graphql-field-type": "ID",
+          "x-graphql-field-non-null": true
+        },
+        "login": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "name": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true
+        }
+      },
+      "required": [
+        "avatarUrl",
+        "createdAt",
+        "id",
+        "login",
+        "url"
+      ]
+    },
+    "Actor": {
+      "type": "object",
+      "x-graphql-type-name": "Actor",
+      "x-graphql-type-kind": "INTERFACE",
+      "description": "Represents an object which can take actions on GitHub. Typically a User or Bot.",
+      "properties": {
+        "avatarUrl": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true,
+          "x-graphql-arguments": {
+            "size": {
+              "x-graphql-type": "Int"
+            }
+          }
+        },
+        "login": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "url": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true
+        }
+      },
+      "required": [
+        "avatarUrl",
+        "login",
+        "url"
+      ]
+    },
+    "RepositoryOwner": {
+      "type": "object",
+      "x-graphql-type-name": "RepositoryOwner",
+      "x-graphql-type-kind": "INTERFACE",
+      "description": "Represents an owner of a Repository.",
+      "properties": {
+        "avatarUrl": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true,
+          "x-graphql-arguments": {
+            "size": {
+              "x-graphql-type": "Int"
+            }
+          }
+        },
+        "id": {
+          "type": "string",
+          "x-graphql-field-type": "ID",
+          "x-graphql-field-non-null": true
+        },
+        "login": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "url": {
+          "type": "string",
+          "x-graphql-field-type": "URI",
+          "x-graphql-field-non-null": true
+        }
+      },
+      "required": [
+        "avatarUrl",
+        "id",
+        "login",
+        "url"
+      ]
+    },
+    "RepositoryConnection": {
+      "type": "object",
+      "x-graphql-type-name": "RepositoryConnection",
+      "x-graphql-type-kind": "OBJECT",
+      "description": "A list of repositories owned by the subject.",
+      "properties": {
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "x-graphql-field-type": "RepositoryEdge"
+          },
+          "x-graphql-field-type": "[RepositoryEdge]"
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "x-graphql-field-type": "Repository"
+          },
+          "x-graphql-field-type": "[Repository]"
+        },
+        "pageInfo": {
+          "type": "object",
+          "x-graphql-field-type": "PageInfo",
+          "x-graphql-field-non-null": true
+        },
+        "totalCount": {
+          "type": "integer",
+          "x-graphql-field-non-null": true
+        },
+        "totalDiskUsage": {
+          "type": "integer",
+          "x-graphql-field-non-null": true
+        }
+      },
+      "required": [
+        "pageInfo",
+        "totalCount",
+        "totalDiskUsage"
+      ]
+    },
+    "RepositoryEdge": {
+      "type": "object",
+      "x-graphql-type-name": "RepositoryEdge",
+      "x-graphql-type-kind": "OBJECT",
+      "description": "An edge in a connection.",
+      "properties": {
+        "cursor": {
+          "type": "string",
+          "x-graphql-field-non-null": true
+        },
+        "node": {
+          "type": "object",
+          "x-graphql-field-type": "Repository"
+        }
+      },
+      "required": [
+        "cursor"
+      ]
+    },
+    "PageInfo": {
+      "type": "object",
+      "x-graphql-type-name": "PageInfo",
+      "x-graphql-type-kind": "OBJECT",
+      "description": "Information about pagination in a connection.",
+      "properties": {
+        "endCursor": {
+          "type": "string"
+        },
+        "hasNextPage": {
+          "type": "boolean",
+          "x-graphql-field-non-null": true
+        },
+        "hasPreviousPage": {
+          "type": "boolean",
+          "x-graphql-field-non-null": true
+        },
+        "startCursor": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "hasNextPage",
+        "hasPreviousPage"
+      ]
+    },
+    "RepositoryPrivacy": {
+      "type": "string",
+      "x-graphql-type-name": "RepositoryPrivacy",
+      "x-graphql-type-kind": "ENUM",
+      "enum": [
+        "PRIVATE",
+        "PUBLIC"
+      ],
+      "description": "The privacy of a repository"
+    },
+    "URI": {
+      "type": "string",
+      "x-graphql-type-name": "URI",
+      "x-graphql-type-kind": "SCALAR",
+      "x-graphql-scalar": "URI",
+      "description": "An RFC 3986, RFC 3987, and RFC 6570 (level 4) compliant URI string."
+    },
+    "DateTime": {
+      "type": "string",
+      "x-graphql-type-name": "DateTime",
+      "x-graphql-type-kind": "SCALAR",
+      "x-graphql-scalar": "DateTime",
+      "description": "An ISO-8601 encoded UTC date string."
+    },
+    "RepositoryExt": {
+      "type": "object",
+      "x-graphql-type-name": "Repository",
+      "x-graphql-type-kind": "OBJECT",
+      "x-graphql-federation-extends": true,
+      "x-graphql-federation-keys": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "x-graphql-field-type": "ID",
+          "x-graphql-field-non-null": true,
+          "x-graphql-federation-external": true
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "Query": {
+      "type": "object",
+      "x-graphql-type-name": "Query",
+      "x-graphql-type-kind": "OBJECT",
+      "description": "Subgraph entry point for the user-org domain.",
+      "properties": {
+        "user": {
+          "type": "object",
+          "x-graphql-field-type": "User",
+          "x-graphql-arguments": {
+            "login": {
+              "x-graphql-type": "String!"
+            }
+          }
+        },
+        "organization": {
+          "type": "object",
+          "x-graphql-field-type": "Organization",
+          "x-graphql-arguments": {
+            "login": {
+              "x-graphql-type": "String!"
+            }
+          }
+        },
+        "repositoryOwner": {
+          "type": "object",
+          "x-graphql-field-type": "RepositoryOwner",
+          "x-graphql-arguments": {
+            "login": {
+              "x-graphql-type": "String!"
+            }
+          }
+        }
+      }
+    }
+  }
+}

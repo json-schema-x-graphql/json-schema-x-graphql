@@ -1,0 +1,29 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# PROVENANCE — genuine WunderGraph source (not a reconstruction)
+#
+# Source file : federation/services/inventory/schema.graphql
+# Repository  : https://github.com/wundergraph/wundergraph-demo
+#               (official WunderGraph org, public, not archived; created 2021-01-12,
+#               last push 2022-12-20, 71 stars at retrieval time)
+# Direct URL  : https://github.com/wundergraph/wundergraph-demo/blob/main/federation/services/inventory/schema.graphql
+# Retrieved   : 2026-12-31 via GitHub API
+#               (git blob 798fd4be433bd01c7c2bfce451380524340a185e,
+#               decoded from base64; byte length verified against the API-reported size)
+#
+# Context     : wundergraph-demo is WunderGraph's Platform-era demo showing how to combine
+#               "4 Apollo GraphQL SubGraphs (Accounts, Inventory, Products, Reviews) combined
+#               as a SuperGraph" with REST/GraphQL APIs and serve it from Next.js (repo README).
+#               The four subgraphs were Go/gqlgen services composed by WunderGraph's
+#               inspect.federation() gateway engine. The domain model follows the canonical
+#               Apollo Federation users/products/reviews example that WunderGraph repackaged.
+#               Inventory service — extends the Product entity (owned by Products) with stock and a shipping estimate computed via @requires(fields: "price weight").
+#
+# Everything below this header is the VERBATIM original SDL (only the header was added).
+# ──────────────────────────────────────────────────────────────────────────────
+type Product @extends @key(fields: "upc") {
+    upc: String! @external
+    weight: Int @external
+    price: Int @external
+    inStock: Boolean
+    shippingEstimate: Int @requires(fields: "price weight")
+}

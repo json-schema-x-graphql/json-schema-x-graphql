@@ -1,0 +1,22 @@
+# Inventory subgraph — Apollo federation supergraph showcase ("Products world").
+#
+# Provenance (retrieved 2026-12-31, URLs verified reachable):
+#   https://www.apollographql.com/docs/graphos/schema-design/federated-schemas/entities/contribute-fields
+#     - "Contributing entity fields": Inventory contributes Product @key(fields: "id") with id/inStock
+#   https://www.apollographql.com/docs/graphos/schema-design/federated-schemas/entities/resolve-another-subgraphs-fields
+#     - "Using @provides": InStockCount type with product: Product! @provides(fields: "name"),
+#       and Product.name: String! @external in the Inventory subgraph
+#
+# The two docs pages describe the same Inventory subgraph in the same
+# "Products world" narrative; this file merges their variants (name becomes
+# @external here instead of absent/@shareable, matching the @provides example).
+type InStockCount {
+  product: Product! @provides(fields: "name")
+  quantity: Int!
+}
+
+type Product @key(fields: "id") {
+  id: ID!
+  name: String! @external
+  inStock: Boolean!
+}

@@ -1,0 +1,16 @@
+# Shipping subgraph — Apollo federation supergraph showcase ("Products world").
+#
+# Provenance (retrieved 2026-12-31, URL verified reachable):
+#   https://www.apollographql.com/docs/graphos/schema-design/federated-schemas/entities/contribute-fields
+#     - "Contributing computed entity fields" (first example): the Shipping
+#       subgraph adds Product.shippingEstimate computed from size/weight,
+#       which the Products subgraph resolves (@external + @requires).
+#
+# Verbatim from the docs example (size/weight are resolved by the Products
+# subgraph, see original/products.graphql).
+type Product @key(fields: "id") {
+  id: ID!
+  size: Int @external
+  weight: Int @external
+  shippingEstimate: String @requires(fields: "size weight")
+}

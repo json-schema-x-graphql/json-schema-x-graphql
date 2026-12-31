@@ -1,0 +1,108 @@
+"A repository contains the content for a project."
+type Repository @key(fields: "id") {
+  createdAt: DateTime!
+  defaultBranchRef: Ref
+  description: String
+  diskUsage: Int
+  forkCount: Int!
+  hasIssuesEnabled: Boolean!
+  id: ID!
+  isArchived: Boolean!
+  isFork: Boolean!
+  isPrivate: Boolean!
+  issues(after: String, before: String, first: Int, last: Int, states: [IssueState!]): IssueConnection!
+  label(name: String!): Label
+  name: String!
+  nameWithOwner: String!
+  owner: RepositoryOwner!
+  pushedAt: DateTime
+  resourcePath: URI!
+  stargazerCount: Int!
+  updatedAt: DateTime!
+  url: URI!
+  visibility: RepositoryVisibility!
+}
+
+"Represents a Git reference."
+type Ref @key(fields: "id") {
+  id: ID!
+  name: String!
+  prefix: String!
+  repository: Repository!
+  target: GitObject
+}
+
+"Represents a Git object."
+interface GitObject {
+  abbreviatedOid: String!
+  commitResourcePath: URI!
+  commitUrl: URI!
+  id: ID!
+  oid: GitObjectID!
+  repository: Repository!
+}
+
+"Represents an owner of a Repository."
+interface RepositoryOwner {
+  avatarUrl(size: Int): URI!
+  id: ID!
+  login: String!
+  url: URI!
+}
+
+"The connection type for Issue."
+type IssueConnection {
+  edges: [IssueEdge]
+  nodes: [Issue]
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+"An edge in a connection."
+type IssueEdge {
+  cursor: String!
+  node: Issue
+}
+
+"Information about pagination in a connection."
+type PageInfo {
+  endCursor: String
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+  startCursor: String
+}
+
+"The possible states of an issue."
+enum IssueState {
+  CLOSED
+  OPEN
+}
+
+"The repository's visibility level."
+enum RepositoryVisibility {
+  INTERNAL
+  PRIVATE
+  PUBLIC
+}
+
+"An RFC 3986, RFC 3987, and RFC 6570 (level 4) compliant URI string."
+scalar URI
+
+"An ISO-8601 encoded UTC date string."
+scalar DateTime
+
+"A Git object ID."
+scalar GitObjectID
+
+extend type Issue @key(fields: "id") @extends {
+  id: ID! @external
+}
+
+extend type Label @key(fields: "id") @extends {
+  id: ID! @external
+}
+
+"Subgraph entry point for the repository domain."
+type Query {
+  repository(name: String!, owner: String!): Repository
+}

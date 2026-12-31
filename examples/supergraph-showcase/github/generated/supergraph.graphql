@@ -1,0 +1,458 @@
+schema @link(url: "https://specs.apollo.dev/link/v1.0") @link(url: "https://specs.apollo.dev/join/v0.3", for: EXECUTION) {
+  query: Query
+}
+
+directive @join__enumValue(graph: join__Graph!) repeatable on ENUM_VALUE
+
+directive @join__graph(name: String!, url: String!) on ENUM_VALUE
+
+directive @join__field(
+  graph: join__Graph
+  requires: join__FieldSet
+  provides: join__FieldSet
+  type: String
+  external: Boolean
+  override: String
+  usedOverridden: Boolean
+) repeatable on FIELD_DEFINITION | INPUT_FIELD_DEFINITION
+
+directive @join__implements(graph: join__Graph!, interface: String!) repeatable on OBJECT | INTERFACE
+
+directive @join__type(
+  graph: join__Graph!
+  key: join__FieldSet
+  extension: Boolean! = false
+  resolvable: Boolean! = true
+  isInterfaceObject: Boolean! = false
+) repeatable on OBJECT | INTERFACE | UNION | ENUM | INPUT_OBJECT | SCALAR
+
+directive @join__unionMember(graph: join__Graph!, member: String!) repeatable on UNION
+
+scalar join__FieldSet
+
+directive @link(url: String, as: String, for: link__Purpose, import: [link__Import]) repeatable on SCHEMA
+
+scalar link__Import
+
+enum link__Purpose {
+  """
+  `SECURITY` features provide metadata necessary to securely resolve fields.
+  """
+  SECURITY
+  """
+  `EXECUTION` features provide metadata necessary for operation execution.
+  """
+  EXECUTION
+}
+
+enum join__Graph {
+  ISSUES @join__graph(name: "issues", url: "")
+  PULL_REQUESTS @join__graph(name: "pull-requests", url: "")
+  REPOSITORY @join__graph(name: "repository", url: "")
+  USER_ORG @join__graph(name: "user-org", url: "")
+}
+
+"""
+An RFC 3986, RFC 3987, and RFC 6570 (level 4) compliant URI string.
+"""
+scalar URI @join__type(graph: ISSUES) @join__type(graph: PULL_REQUESTS) @join__type(graph: REPOSITORY) @join__type(graph: USER_ORG)
+
+"""
+An ISO-8601 encoded UTC date string.
+"""
+scalar DateTime @join__type(graph: ISSUES) @join__type(graph: PULL_REQUESTS) @join__type(graph: REPOSITORY) @join__type(graph: USER_ORG)
+
+"""
+A Git object ID.
+"""
+scalar GitObjectID @join__type(graph: PULL_REQUESTS) @join__type(graph: REPOSITORY)
+
+"""
+An Issue is a place to discuss ideas, enhancements, tasks, and bugs for a project.
+"""
+type Issue @join__type(graph: ISSUES, key: "id") @join__type(graph: REPOSITORY, key: "id") {
+  id: ID!
+  author: Actor @join__field(graph: ISSUES)
+  body: String! @join__field(graph: ISSUES)
+  closedAt: DateTime @join__field(graph: ISSUES)
+  comments(after: String, before: String, first: Int, last: Int): IssueCommentConnection! @join__field(graph: ISSUES)
+  createdAt: DateTime! @join__field(graph: ISSUES)
+  milestone: Milestone @join__field(graph: ISSUES)
+  number: Int! @join__field(graph: ISSUES)
+  repository: Repository! @join__field(graph: ISSUES)
+  state: IssueState! @join__field(graph: ISSUES)
+  title: String! @join__field(graph: ISSUES)
+  updatedAt: DateTime! @join__field(graph: ISSUES)
+  url: URI! @join__field(graph: ISSUES)
+}
+
+"""
+Represents a comment on an Issue.
+"""
+type IssueComment @join__type(graph: ISSUES, key: "id") {
+  id: ID!
+  author: Actor
+  body: String!
+  createdAt: DateTime!
+  issue: Issue!
+  pinnedBy: User
+  repository: Repository!
+  updatedAt: DateTime!
+  url: URI!
+}
+
+"""
+A label for categorizing Issues, Pull Requests, Milestones, or Discussions with a given Repository.
+"""
+type Label @join__type(graph: ISSUES, key: "id") @join__type(graph: REPOSITORY, key: "id") {
+  id: ID!
+  color: String! @join__field(graph: ISSUES)
+  description: String @join__field(graph: ISSUES)
+  name: String! @join__field(graph: ISSUES)
+  repository: Repository! @join__field(graph: ISSUES)
+  url: URI! @join__field(graph: ISSUES)
+}
+
+"""
+Represents a Milestone object on a given repository.
+"""
+type Milestone @join__type(graph: ISSUES, key: "id") {
+  id: ID!
+  createdAt: DateTime!
+  description: String
+  dueOn: DateTime
+  number: Int!
+  progressPercentage: Float!
+  repository: Repository!
+  state: MilestoneState!
+  title: String!
+  updatedAt: DateTime!
+  url: URI!
+}
+
+"""
+The connection type for IssueComment.
+"""
+type IssueCommentConnection @join__type(graph: ISSUES) {
+  edges: [IssueCommentEdge]
+  nodes: [IssueComment]
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type IssueCommentEdge @join__type(graph: ISSUES) {
+  cursor: String!
+  node: IssueComment
+}
+
+"""
+Information about pagination in a connection.
+"""
+type PageInfo @join__type(graph: ISSUES) @join__type(graph: REPOSITORY) @join__type(graph: USER_ORG) {
+  endCursor: String
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+  startCursor: String
+}
+
+"""
+A repository contains the content for a project.
+"""
+type Repository @join__type(graph: ISSUES, key: "id") @join__type(graph: PULL_REQUESTS, key: "id") @join__type(graph: REPOSITORY, key: "id") @join__type(graph: USER_ORG, key: "id") {
+  id: ID!
+  createdAt: DateTime! @join__field(graph: REPOSITORY)
+  defaultBranchRef: Ref @join__field(graph: REPOSITORY)
+  description: String @join__field(graph: REPOSITORY)
+  diskUsage: Int @join__field(graph: REPOSITORY)
+  forkCount: Int! @join__field(graph: REPOSITORY)
+  hasIssuesEnabled: Boolean! @join__field(graph: REPOSITORY)
+  isArchived: Boolean! @join__field(graph: REPOSITORY)
+  isFork: Boolean! @join__field(graph: REPOSITORY)
+  isPrivate: Boolean! @join__field(graph: REPOSITORY)
+  issues(after: String, before: String, first: Int, last: Int, states: [IssueState!]): IssueConnection! @join__field(graph: REPOSITORY)
+  label(name: String!): Label @join__field(graph: REPOSITORY)
+  name: String! @join__field(graph: REPOSITORY)
+  nameWithOwner: String! @join__field(graph: REPOSITORY)
+  owner: RepositoryOwner! @join__field(graph: REPOSITORY)
+  pushedAt: DateTime @join__field(graph: REPOSITORY)
+  resourcePath: URI! @join__field(graph: REPOSITORY)
+  stargazerCount: Int! @join__field(graph: REPOSITORY)
+  updatedAt: DateTime! @join__field(graph: REPOSITORY)
+  url: URI! @join__field(graph: REPOSITORY)
+  visibility: RepositoryVisibility! @join__field(graph: REPOSITORY)
+}
+
+"""
+A user is an individual's account on GitHub that owns repositories and can make new content.
+"""
+type User implements Actor & RepositoryOwner @join__type(graph: ISSUES, key: "login") @join__type(graph: USER_ORG, key: "login") @join__implements(graph: USER_ORG, interface: "Actor") @join__implements(graph: USER_ORG, interface: "RepositoryOwner") {
+  login: String!
+  avatarUrl(size: Int): URI! @join__field(graph: USER_ORG)
+  bio: String @join__field(graph: USER_ORG)
+  company: String @join__field(graph: USER_ORG)
+  createdAt: DateTime! @join__field(graph: USER_ORG)
+  id: ID! @join__field(graph: USER_ORG)
+  location: String @join__field(graph: USER_ORG)
+  name: String @join__field(graph: USER_ORG)
+  repositories(
+    after: String
+    before: String
+    first: Int
+    last: Int
+    privacy: RepositoryPrivacy
+  ): RepositoryConnection! @join__field(graph: USER_ORG)
+  updatedAt: DateTime! @join__field(graph: USER_ORG)
+  url: URI! @join__field(graph: USER_ORG)
+}
+
+"""
+Subgraph entry point for the issues domain. Synthetic root field(s) marked in README; the GitHub API exposes these types via Query.node / connection fields excluded from this subset.
+"""
+type Query @join__type(graph: ISSUES) @join__type(graph: PULL_REQUESTS) @join__type(graph: REPOSITORY) @join__type(graph: USER_ORG) {
+  issue(id: ID!): Issue @join__field(graph: ISSUES)
+  pullRequest(id: ID!): PullRequest @join__field(graph: PULL_REQUESTS)
+  repository(name: String!, owner: String!): Repository @join__field(graph: REPOSITORY)
+  user(login: String!): User @join__field(graph: USER_ORG)
+  organization(login: String!): Organization @join__field(graph: USER_ORG)
+  repositoryOwner(login: String!): RepositoryOwner @join__field(graph: USER_ORG)
+}
+
+"""
+A repository pull request.
+"""
+type PullRequest @join__type(graph: PULL_REQUESTS, key: "id") {
+  id: ID!
+  additions: Int!
+  author: Actor
+  baseRef: Ref
+  baseRefName: String!
+  body: String!
+  changedFiles: Int!
+  closedAt: DateTime
+  createdAt: DateTime!
+  deletions: Int!
+  headRef: Ref
+  headRefName: String!
+  isDraft: Boolean!
+  mergeable: MergeableState!
+  merged: Boolean!
+  mergedAt: DateTime
+  number: Int!
+  repository: Repository!
+  reviewDecision: PullRequestReviewDecision
+  state: PullRequestState!
+  title: String!
+  updatedAt: DateTime!
+  url: URI!
+}
+
+"""
+A review object for a given pull request.
+"""
+type PullRequestReview @join__type(graph: PULL_REQUESTS, key: "id") {
+  id: ID!
+  author: Actor
+  body: String!
+  commit: Commit
+  createdAt: DateTime!
+  pullRequest: PullRequest!
+  state: PullRequestReviewState!
+  url: URI!
+}
+
+"""
+A threaded list of comments for a given pull request.
+"""
+type PullRequestReviewThread @join__type(graph: PULL_REQUESTS, key: "id") {
+  id: ID!
+  isCollapsed: Boolean!
+  isOutdated: Boolean!
+  isResolved: Boolean!
+  path: String!
+  pullRequest: PullRequest!
+}
+
+"""
+Represents a Git commit.
+"""
+type Commit implements GitObject @join__type(graph: PULL_REQUESTS, key: "id") @join__implements(graph: PULL_REQUESTS, interface: "GitObject") {
+  id: ID!
+  abbreviatedOid: String!
+  additions: Int!
+  changedFiles: Int!
+  commitResourcePath: URI!
+  commitUrl: URI!
+  committedDate: DateTime!
+  deletions: Int!
+  message: String!
+  messageBody: String!
+  oid: GitObjectID!
+  repository: Repository!
+  url: URI!
+}
+
+"""
+Represents a Git reference.
+"""
+type Ref @join__type(graph: PULL_REQUESTS, key: "id") @join__type(graph: REPOSITORY, key: "id") {
+  id: ID!
+  name: String! @join__field(graph: REPOSITORY)
+  prefix: String! @join__field(graph: REPOSITORY)
+  repository: Repository! @join__field(graph: REPOSITORY)
+  target: GitObject @join__field(graph: REPOSITORY)
+}
+
+"""
+The connection type for Issue.
+"""
+type IssueConnection @join__type(graph: REPOSITORY) {
+  edges: [IssueEdge]
+  nodes: [Issue]
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type IssueEdge @join__type(graph: REPOSITORY) {
+  cursor: String!
+  node: Issue
+}
+
+"""
+An account on GitHub, with one or more owners, that has repositories, members and teams.
+"""
+type Organization implements Actor & RepositoryOwner @join__type(graph: USER_ORG, key: "login") @join__implements(graph: USER_ORG, interface: "Actor") @join__implements(graph: USER_ORG, interface: "RepositoryOwner") {
+  login: String!
+  avatarUrl(size: Int): URI!
+  createdAt: DateTime!
+  description: String
+  id: ID!
+  name: String
+  url: URI!
+}
+
+"""
+A list of repositories owned by the subject.
+"""
+type RepositoryConnection @join__type(graph: USER_ORG) {
+  edges: [RepositoryEdge]
+  nodes: [Repository]
+  pageInfo: PageInfo!
+  totalCount: Int!
+  totalDiskUsage: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type RepositoryEdge @join__type(graph: USER_ORG) {
+  cursor: String!
+  node: Repository
+}
+
+"""
+Represents an object which can take actions on GitHub. Typically a User or Bot.
+"""
+interface Actor @join__type(graph: ISSUES) @join__type(graph: PULL_REQUESTS) @join__type(graph: USER_ORG) {
+  avatarUrl(size: Int): URI!
+  login: String!
+  url: URI!
+}
+
+"""
+Represents a Git object.
+"""
+interface GitObject @join__type(graph: PULL_REQUESTS) @join__type(graph: REPOSITORY) {
+  abbreviatedOid: String!
+  commitResourcePath: URI!
+  commitUrl: URI!
+  id: ID!
+  oid: GitObjectID!
+  repository: Repository!
+}
+
+"""
+Represents an owner of a Repository.
+"""
+interface RepositoryOwner @join__type(graph: REPOSITORY) @join__type(graph: USER_ORG) {
+  avatarUrl(size: Int): URI!
+  id: ID!
+  login: String!
+  url: URI!
+}
+
+"""
+The possible states of an issue.
+"""
+enum IssueState @join__type(graph: ISSUES) @join__type(graph: REPOSITORY) {
+  CLOSED @join__enumValue(graph: ISSUES) @join__enumValue(graph: REPOSITORY)
+  OPEN @join__enumValue(graph: ISSUES) @join__enumValue(graph: REPOSITORY)
+}
+
+"""
+The possible states of a milestone.
+"""
+enum MilestoneState @join__type(graph: ISSUES) {
+  CLOSED @join__enumValue(graph: ISSUES)
+  OPEN @join__enumValue(graph: ISSUES)
+}
+
+"""
+Whether or not a PullRequest can be merged.
+"""
+enum MergeableState @join__type(graph: PULL_REQUESTS) {
+  CONFLICTING @join__enumValue(graph: PULL_REQUESTS)
+  MERGEABLE @join__enumValue(graph: PULL_REQUESTS)
+  UNKNOWN @join__enumValue(graph: PULL_REQUESTS)
+}
+
+"""
+The review status of a pull request.
+"""
+enum PullRequestReviewDecision @join__type(graph: PULL_REQUESTS) {
+  APPROVED @join__enumValue(graph: PULL_REQUESTS)
+  CHANGES_REQUESTED @join__enumValue(graph: PULL_REQUESTS)
+  REVIEW_REQUIRED @join__enumValue(graph: PULL_REQUESTS)
+}
+
+"""
+The possible states of a pull request.
+"""
+enum PullRequestState @join__type(graph: PULL_REQUESTS) {
+  CLOSED @join__enumValue(graph: PULL_REQUESTS)
+  MERGED @join__enumValue(graph: PULL_REQUESTS)
+  OPEN @join__enumValue(graph: PULL_REQUESTS)
+}
+
+"""
+The possible states of a pull request review.
+"""
+enum PullRequestReviewState @join__type(graph: PULL_REQUESTS) {
+  APPROVED @join__enumValue(graph: PULL_REQUESTS)
+  CHANGES_REQUESTED @join__enumValue(graph: PULL_REQUESTS)
+  COMMENTED @join__enumValue(graph: PULL_REQUESTS)
+  DISMISSED @join__enumValue(graph: PULL_REQUESTS)
+  PENDING @join__enumValue(graph: PULL_REQUESTS)
+}
+
+"""
+The repository's visibility level.
+"""
+enum RepositoryVisibility @join__type(graph: REPOSITORY) {
+  INTERNAL @join__enumValue(graph: REPOSITORY)
+  PRIVATE @join__enumValue(graph: REPOSITORY)
+  PUBLIC @join__enumValue(graph: REPOSITORY)
+}
+
+"""
+The privacy of a repository
+"""
+enum RepositoryPrivacy @join__type(graph: USER_ORG) {
+  PRIVATE @join__enumValue(graph: USER_ORG)
+  PUBLIC @join__enumValue(graph: USER_ORG)
+}

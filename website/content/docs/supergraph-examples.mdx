@@ -1,0 +1,33 @@
+---
+title: "Supergraph Examples Showcase"
+---
+
+# Supergraph Examples Showcase
+
+Well-known federation supergraphs, decomposed into JSON Schemas and round-tripped through the X-GraphQL converters. Each example's original subgraph SDL is re-expressed as federation-annotated JSON Schemas, regenerated to SDL by the Node converter, and recomposed into a supergraph with the repository's own composition tooling (`@theguild/federation-composition` — the same tooling `scripts/validate-composition-drift.js` uses). Every example ships a hermetic `verify.mjs` asserting semantic fidelity (entities, keys, fields, arguments, directive semantics) that exits non-zero on drift.
+
+| Example                                             | Source (provenance)                                                                                  | Demonstrates                                                                                          | Verify                                                     |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| [Apollo Products World](/docs/supergraph-apollo)    | Current official Apollo docs (GraphOS schema-design entity examples), verified 2026-12-31            | Cross-subgraph entity resolution (`@key`/`@external`/`@provides`/`@requires`), `resolvable: false`    | `node examples/supergraph-showcase/apollo/verify.mjs`      |
+| [WunderGraph Demo](/docs/supergraph-wundergraph)    | `wundergraph/wundergraph-demo` (official org, public; Accounts/Inventory/Products/Reviews subgraphs) | The classic WunderGraph supergraph shape; mutation/subscription entity flows                          | `node examples/supergraph-showcase/wundergraph/verify.mjs` |
+| [GitHub API Decomposition](/docs/supergraph-github) | `octokit/graphql-schema` mirror pinned at commit `35101cb` (sha256-recorded)                         | Decomposing a ~1.5 MB monolithic API schema into 4 domain subgraphs with cross-domain `@key` entities | `node examples/supergraph-showcase/github/verify.mjs`      |
+
+## Running the verifications
+
+From the repository root with dependencies installed:
+
+```bash
+node examples/supergraph-showcase/apollo/verify.mjs
+node examples/supergraph-showcase/wundergraph/verify.mjs
+node examples/supergraph-showcase/github/verify.mjs
+```
+
+Each runs in seconds, needs no network, and is wired into the "Supergraph Generation Integrity" CI job.
+
+## What the showcase revealed
+
+Three independent decompositions surfaced the same converter behavior notes, documented per example in `examples/supergraph-showcase/<slug>/README.md`:
+
+- Operational types (`Query`/`Mutation`/`Subscription`) and `*Connection`/`*Edge` shapes are excluded by default; the examples enable them explicitly (`includeOperationalTypes`, `excludeTypes`, `excludeTypeSuffixes`).
+- `x-graphql-federation-extends` couples `extend type` with the v1 `@extends` directive; pure v2 extensions are not yet expressible.
+- The converter emits no federation-v2 `@link` preamble; the pinned composer accepts directive-style SDL (join spec v0.3) and rejects federation version strings above v2.7, while the converters target v2.15 — tracked as a #482 follow-up.

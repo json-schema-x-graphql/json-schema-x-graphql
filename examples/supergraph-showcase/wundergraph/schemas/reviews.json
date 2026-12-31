@@ -1,0 +1,87 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Reviews Service Schema",
+  "description": "WunderGraph demo subgraph (reviews): owns the Review entity with @provides(fields: \"username\") on author; extends User and Product with their reviews. Round-trips original/reviews.graphql from wundergraph/wundergraph-demo.",
+  "type": "object",
+  "x-graphql-schema-config": {
+    "federation-version": "V2"
+  },
+  "definitions": {
+    "Review": {
+      "type": "object",
+      "x-graphql-type-name": "Review",
+      "x-graphql-type-kind": "OBJECT",
+      "x-graphql-federation-keys": ["id"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "x-graphql-field-type": "ID",
+          "x-graphql-field-non-null": true
+        },
+        "body": {
+          "type": "string"
+        },
+        "author": {
+          "type": "object",
+          "x-graphql-field-type": "User",
+          "x-graphql-federation-provides": "username"
+        },
+        "product": {
+          "type": "object",
+          "x-graphql-field-type": "Product"
+        }
+      },
+      "required": ["id"]
+    },
+    "User": {
+      "type": "object",
+      "x-graphql-type-name": "User",
+      "x-graphql-type-kind": "OBJECT",
+      "x-graphql-federation-extends": true,
+      "x-graphql-federation-keys": ["id"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "x-graphql-field-type": "ID",
+          "x-graphql-field-non-null": true,
+          "x-graphql-federation-external": true
+        },
+        "username": {
+          "type": "string",
+          "x-graphql-federation-external": true
+        },
+        "reviews": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Review"
+          },
+          "x-graphql-field-type": "[Review]"
+        }
+      },
+      "required": ["id"]
+    },
+    "Product": {
+      "type": "object",
+      "x-graphql-type-name": "Product",
+      "x-graphql-type-kind": "OBJECT",
+      "x-graphql-federation-extends": true,
+      "x-graphql-federation-keys": ["upc"],
+      "properties": {
+        "upc": {
+          "type": "string",
+          "x-graphql-field-type": "String",
+          "x-graphql-field-non-null": true,
+          "x-graphql-federation-external": true
+        },
+        "reviews": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Review"
+          },
+          "x-graphql-field-type": "[Review]"
+        }
+      },
+      "required": ["upc"]
+    }
+  }
+}

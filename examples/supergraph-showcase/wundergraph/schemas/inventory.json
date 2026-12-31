@@ -1,0 +1,46 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Inventory Service Schema",
+  "description": "WunderGraph demo subgraph (inventory): extends the Product entity (owned by products) with inStock and shippingEstimate; @requires(fields: \"price weight\") on shippingEstimate. Round-trips original/inventory.graphql from wundergraph/wundergraph-demo.",
+  "type": "object",
+  "x-graphql-schema-config": {
+    "federation-version": "V2"
+  },
+  "definitions": {
+    "Product": {
+      "type": "object",
+      "x-graphql-type-name": "Product",
+      "x-graphql-type-kind": "OBJECT",
+      "x-graphql-federation-extends": true,
+      "x-graphql-federation-keys": ["upc"],
+      "properties": {
+        "upc": {
+          "type": "string",
+          "x-graphql-field-type": "String",
+          "x-graphql-field-non-null": true,
+          "x-graphql-federation-external": true
+        },
+        "weight": {
+          "type": "integer",
+          "x-graphql-field-type": "Int",
+          "x-graphql-federation-external": true
+        },
+        "price": {
+          "type": "integer",
+          "x-graphql-field-type": "Int",
+          "x-graphql-federation-external": true
+        },
+        "inStock": {
+          "type": "boolean",
+          "x-graphql-field-type": "Boolean"
+        },
+        "shippingEstimate": {
+          "type": "integer",
+          "x-graphql-field-type": "Int",
+          "x-graphql-federation-requires": "price weight"
+        }
+      },
+      "required": ["upc"]
+    }
+  }
+}

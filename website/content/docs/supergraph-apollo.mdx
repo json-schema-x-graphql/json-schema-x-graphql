@@ -1,0 +1,54 @@
+---
+title: Apollo Supergraph Example
+---
+
+# Apollo Supergraph Example
+
+A federation supergraph example built from the **current official Apollo Federation docs' own multi-subgraph examples** — the "Products world" of Products, Inventory, Shipping, and Reviews subgraphs from Apollo's [Contribute and Reference Entity Fields](https://www.apollographql.com/docs/graphos/schema-design/federated-schemas/entities/contribute-fields) and [Resolve another subgraph's fields](https://www.apollographql.com/docs/graphos/schema-design/federated-schemas/entities/resolve-another-subgraphs-fields) guides (retrieved 2026-12-31, URLs verified live). The subgraph SDL is converted to JSON Schema with `x-graphql` federation extensions, regenerated to subgraph SDL with the Node converter, and composed into a join/v0.3 supergraph with the repo's composition tooling (`@theguild/federation-composition`).
+
+Everything lives in [`examples/supergraph-showcase/apollo/`](https://github.com/json-schema-x-graphql/json-schema-x-graphql/tree/main/examples/supergraph-showcase/apollo) (`original/`, `schemas/`, `generated/`, `verify.mjs`, `README.md`), with per-file provenance headers.
+
+## Which example is this, and why not "fruit/vegetable"?
+
+The example was requested as an "Apollo fruit/vegetable example". Research on 2026-12-31 found **no fruit/vegetable example in official Apollo sources**: the Apollo docs indexes contain zero mentions, and the only "fruit" hits in the `apollographql/federation` repo are incidental unit-test fixtures (`Fruit`/`Apple`/`Banana` interfaces in query-planner tests, `Fruit @shareable` in Federation 1 composition tests) — not canonical subgraph examples. The classic accounts/inventory/reviews/products quickstart is also no longer reachable (its docs URL 301s to the generic federation intro; the Internet Archive was offline during research), so it could not be used without fabricating provenance.
+
+The docs' Products-world examples were used instead: they are live, official, multi-service, and exercise more of the federation directive mapping (`@key` incl. `resolvable: false`, `@external`, `@requires`, `@provides`, `@shareable`) than the repo's existing `apollo-classic` example. Full evidence and per-file provenance: [`examples/supergraph-showcase/apollo/README.md`](https://github.com/json-schema-x-graphql/json-schema-x-graphql/blob/main/examples/supergraph-showcase/apollo/README.md).
+
+## Decomposition
+
+| Subgraph    | JSON Schema              | Owns / contributes                                                      | Directives                       |
+| ----------- | ------------------------ | ----------------------------------------------------------------------- | -------------------------------- |
+| `products`  | `schemas/products.json`  | `Product` entity (`id`, `name`, `price`, `size`, `weight`) + Query root | `@key`, `@shareable`             |
+| `inventory` | `schemas/inventory.json` | `Product.inStock`, `InStockCount`                                       | `@key`, `@external`, `@provides` |
+| `shipping`  | `schemas/shipping.json`  | computed `Product.shippingEstimate`                                     | `@key`, `@external`, `@requires` |
+| `reviews`   | `schemas/reviews.json`   | `Review` entity + non-resolvable `Product` stub                         | `@key` (`resolvable: false`)     |
+
+Mapping decisions follow `docs/plans/FEDERATION_EXAMPLES_PLAN.md` ("Core Federation Directive Mappings" + Pattern 3 object-form keys for `resolvable: false`). Two honest deviations, both documented in the example README: the docs examples define entities only, but the composer requires a query root — a minimal `type Query` was added to the **products** subgraph only (marked in its provenance header); and the inventory subgraph merges the two docs pages that describe the same Inventory narrative.
+
+## Reproduce
+
+From the worktree root (Node 24, dependencies already installed — no install step):
+
+```bash
+node examples/supergraph-showcase/apollo/verify.mjs
+```
+
+This is a hermetic round-trip test (runs in seconds, no network): it converts each `schemas/*.json` with the Node converter, parses the regenerated SDL, asserts semantic fidelity against `original/*.graphql` (types, fields, arguments, directive semantics, `@key` specs incl. `resolvable: false`), checks `generated/` artifacts are byte-fresh, composes the supergraph with `@theguild/federation-composition`, and spot-checks the composed semantics. Exit 0 = pass, exit 1 = diff-style failure report.
+
+To regenerate `generated/` after editing schemas, the exact commands are in the example README (§3 "How to reproduce").
+
+## Round-trip results
+
+Latest run (2026-12-31, Node 24.18.0):
+
+```text
+PASS  4 subgraphs: 7 types, 19 fields, 4 @key spec(s) verified semantically (original vs regenerated).
+PASS  regenerated SDL parses; artifacts byte-fresh; supergraph composed with @theguild/federation-composition (join/v0.3) + semantic spot-checks.
+RESULT: OK
+```
+
+The composed supergraph (`generated/supergraph.graphql`, join/v0.3) carries the full federation semantics: the `Product` entity merged across all four graphs, `@join__type(graph: REVIEWS, key: "id", resolvable: false)` for the reviews stub, and `shippingEstimate` with `requires: "size weight"`.
+
+## Converter notes
+
+Building this example surfaced a few converter/tooling interactions, documented with evidence in the example README (§5): operational types (`Query`) are excluded unless `includeOperationalTypes: true`; the converter emits no federation preamble by design (Node/Rust parity), so the standard Federation 2 `@link` preamble (v2.3 — the pinned composer rejects v2.15) is added at composition time; and `@key(resolvable: false)` is only expressible via the object form of `x-graphql-federation-keys`.

@@ -1,0 +1,134 @@
+"A repository pull request."
+type PullRequest @key(fields: "id") {
+  additions: Int!
+  author: Actor
+  baseRef: Ref
+  baseRefName: String!
+  body: String!
+  changedFiles: Int!
+  closedAt: DateTime
+  createdAt: DateTime!
+  deletions: Int!
+  headRef: Ref
+  headRefName: String!
+  id: ID!
+  isDraft: Boolean!
+  mergeable: MergeableState!
+  merged: Boolean!
+  mergedAt: DateTime
+  number: Int!
+  repository: Repository!
+  reviewDecision: PullRequestReviewDecision
+  state: PullRequestState!
+  title: String!
+  updatedAt: DateTime!
+  url: URI!
+}
+
+"A review object for a given pull request."
+type PullRequestReview @key(fields: "id") {
+  author: Actor
+  body: String!
+  commit: Commit
+  createdAt: DateTime!
+  id: ID!
+  pullRequest: PullRequest!
+  state: PullRequestReviewState!
+  url: URI!
+}
+
+"A threaded list of comments for a given pull request."
+type PullRequestReviewThread @key(fields: "id") {
+  id: ID!
+  isCollapsed: Boolean!
+  isOutdated: Boolean!
+  isResolved: Boolean!
+  path: String!
+  pullRequest: PullRequest!
+}
+
+"Represents a Git commit."
+type Commit implements GitObject @key(fields: "id") {
+  abbreviatedOid: String!
+  additions: Int!
+  changedFiles: Int!
+  commitResourcePath: URI!
+  commitUrl: URI!
+  committedDate: DateTime!
+  deletions: Int!
+  id: ID!
+  message: String!
+  messageBody: String!
+  oid: GitObjectID!
+  repository: Repository!
+  url: URI!
+}
+
+"Represents a Git object."
+interface GitObject {
+  abbreviatedOid: String!
+  commitResourcePath: URI!
+  commitUrl: URI!
+  id: ID!
+  oid: GitObjectID!
+  repository: Repository!
+}
+
+"Represents an object which can take actions on GitHub. Typically a User or Bot."
+interface Actor {
+  avatarUrl(size: Int): URI!
+  login: String!
+  url: URI!
+}
+
+"The possible states of a pull request."
+enum PullRequestState {
+  CLOSED
+  MERGED
+  OPEN
+}
+
+"The review status of a pull request."
+enum PullRequestReviewDecision {
+  APPROVED
+  CHANGES_REQUESTED
+  REVIEW_REQUIRED
+}
+
+"The possible states of a pull request review."
+enum PullRequestReviewState {
+  APPROVED
+  CHANGES_REQUESTED
+  COMMENTED
+  DISMISSED
+  PENDING
+}
+
+"Whether or not a PullRequest can be merged."
+enum MergeableState {
+  CONFLICTING
+  MERGEABLE
+  UNKNOWN
+}
+
+"An RFC 3986, RFC 3987, and RFC 6570 (level 4) compliant URI string."
+scalar URI
+
+"An ISO-8601 encoded UTC date string."
+scalar DateTime
+
+"A Git object ID."
+scalar GitObjectID
+
+extend type Repository @key(fields: "id") @extends {
+  id: ID! @external
+}
+
+extend type Ref @key(fields: "id") @extends {
+  id: ID! @external
+}
+
+"""Subgraph entry point for the pull-requests domain. Synthetic root field(s) marked in README; the GitHub API exposes these types via Query.node / connection fields excluded from this subset."""
+type Query {
+  pullRequest(id: ID!): PullRequest
+}

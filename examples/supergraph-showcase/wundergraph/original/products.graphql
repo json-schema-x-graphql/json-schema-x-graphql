@@ -1,0 +1,40 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# PROVENANCE — genuine WunderGraph source (not a reconstruction)
+#
+# Source file : federation/services/products/schema.graphql
+# Repository  : https://github.com/wundergraph/wundergraph-demo
+#               (official WunderGraph org, public, not archived; created 2021-01-12,
+#               last push 2022-12-20, 71 stars at retrieval time)
+# Direct URL  : https://github.com/wundergraph/wundergraph-demo/blob/main/federation/services/products/schema.graphql
+# Retrieved   : 2026-12-31 via GitHub API
+#               (git blob 802498674fae186862fc90409339f873a89d6bcc,
+#               decoded from base64; byte length verified against the API-reported size)
+#
+# Context     : wundergraph-demo is WunderGraph's Platform-era demo showing how to combine
+#               "4 Apollo GraphQL SubGraphs (Accounts, Inventory, Products, Reviews) combined
+#               as a SuperGraph" with REST/GraphQL APIs and serve it from Next.js (repo README).
+#               The four subgraphs were Go/gqlgen services composed by WunderGraph's
+#               inspect.federation() gateway engine. The domain model follows the canonical
+#               Apollo Federation users/products/reviews example that WunderGraph repackaged.
+#               Products service — owns the Product entity; exposes Query.topProducts, Mutation.setPrice and the Subscription.updatedPrice price-update stream.
+#
+# Everything below this header is the VERBATIM original SDL (only the header was added).
+# ──────────────────────────────────────────────────────────────────────────────
+type Query @extends {
+  topProducts(first: Int = 5, random: Boolean): [Product]
+}
+
+type Product @key(fields: "upc") {
+  upc: String!
+  name: String
+  price: Int
+  weight: Int
+}
+
+type Subscription @extends {
+  updatedPrice: Product!
+}
+
+type Mutation @extends {
+  setPrice(upc: String!, price: Int!): Product
+}

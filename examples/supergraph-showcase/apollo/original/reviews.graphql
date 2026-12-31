@@ -1,0 +1,18 @@
+# Reviews subgraph — Apollo federation supergraph showcase ("Products world").
+#
+# Provenance (retrieved 2026-12-31, URL verified reachable):
+#   https://www.apollographql.com/docs/graphos/schema-design/federated-schemas/entities/contribute-fields
+#     - "Referencing an entity without contributing fields": the Reviews
+#       subgraph defines Review { product: Product! score: Int! } plus a
+#       non-resolvable Product stub (@key with resolvable: false) so it can
+#       reference the Product entity owned by the Products subgraph.
+#
+# Verbatim from the docs example.
+type Review {
+  product: Product!
+  score: Int!
+}
+
+type Product @key(fields: "id", resolvable: false) {
+  id: ID!
+}
