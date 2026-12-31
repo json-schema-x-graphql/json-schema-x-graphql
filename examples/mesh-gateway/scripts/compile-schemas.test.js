@@ -57,7 +57,7 @@ async function importCompileModule() {
 }
 
 test("checked-in compiled artifacts verify cleanly and produce valid federated subgraphs", () => {
-  const { config, manifest, artifactsByName } = loadCompiledArtifacts({
+  const { config, manifest, artifactsByName, restBindings } = loadCompiledArtifacts({
     gatewayDir: GATEWAY_DIR,
   });
 
@@ -65,8 +65,27 @@ test("checked-in compiled artifacts verify cleanly and produce valid federated s
   assert.equal(artifactsByName.size, config.endpoints.length);
   assert.equal(artifactsByName.size, 4);
 
+  // Only the pilot Nominatim binding is extracted; others stay null.
+  assert.equal(restBindings.bindingsFormatVersion, "1.0");
+  assert.deepEqual(Object.keys(restBindings.bindings), ["NominatimGeocoding"]);
+  const pilot = restBindings.bindings.NominatimGeocoding["query.geocode"];
+  assert.equal(pilot.method, "GET");
+  assert.equal(pilot.baseUrl, "https://nominatim.openstreetmap.org");
+  assert.equal(pilot.path, "/search");
+  assert.equal(pilot.params.q, "{args.q}");
+  assert.equal(pilot.headers["User-Agent"], "json-schema-x-graphql-gateway-demo");
+  assert.equal(pilot.responseMapping.displayName, "display_name");
+  assert.equal(pilot.timeoutMs, 5000);
+  assert.equal(pilot.maxResponseBytes, 1048576);
+
   for (const artifact of manifest.artifacts) {
-    assert.equal(artifact.bindingsPath, null);
+    if (artifact.name === "NominatimGeocoding") {
+      assert.equal(artifact.bindingsPath, "compiled/rest-bindings.json");
+      assert.match(artifact.bindingsSha256, /^[0-9a-f]{64}$/);
+    } else {
+      assert.equal(artifact.bindingsPath, null);
+      assert.equal(artifact.bindingsSha256, null);
+    }
     assert.ok(!path.isAbsolute(artifact.sdlPath));
     assert.ok(artifact.sources.endpointsConfig.startsWith("sha256:"));
     for (const schemaSource of artifact.sources.schemas) {
@@ -122,7 +141,7 @@ test("compileSchemas is deterministic across repeated runs and different CWDs", 
 
     await compileSchemas({ gatewayDir: fixtureDir });
     const firstSnapshot = readDirSnapshot(path.join(fixtureDir, "compiled"));
-    assert.equal(firstSnapshot.size, 5);
+    assert.equal(firstSnapshot.size, 6); // 4 SDL + manifest.json + rest-bindings.json
 
     const previousCwd = process.cwd();
     try {

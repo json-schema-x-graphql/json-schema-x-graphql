@@ -30,6 +30,275 @@ const VALID_TYPE_KINDS = [
 ];
 
 const GRAPHQL_NAME_PATTERN = /^[_A-Za-z][_0-9A-Za-z]*$/;
+const REST_BINDING_KEYS = new Set([
+  "method",
+  "baseUrl",
+  "path",
+  "params",
+  "headers",
+  "responseMapping",
+  "timeoutMs",
+  "maxResponseBytes",
+]);
+const DOTTED_FIELD_PATH_PATTERN = /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/;
+const PLACEHOLDER_PATTERN = /\{([^{}]*)\}/g;
+const VALID_PLACEHOLDER_PATTERN =
+  /^(args|representations)\.([_A-Za-z][_0-9A-Za-z]*)$/;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// baseUrl must be a plain http(s) origin/prefix: credentials
+// (`https://good@evil/`), query strings, and fragments would let a
+// binding silently target a different origin than it appears to.
+function isSafeBaseUrl(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  return (
+    (url.protocol === "http:" || url.protocol === "https:") &&
+    url.username === "" &&
+    url.password === "" &&
+    url.search === "" &&
+    url.hash === ""
+  );
+}
+
+function validatePlaceholders(
+  template: string,
+  declaredArgs: Set<string> | null,
+  path: string,
+  errors: ValidationError[],
+): void {
+  PLACEHOLDER_PATTERN.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = PLACEHOLDER_PATTERN.exec(template)) !== null) {
+    const expr = match[1];
+    const parsed = VALID_PLACEHOLDER_PATTERN.exec(expr);
+    if (!parsed) {
+      errors.push({
+        path,
+        message: `x-rest-binding placeholder "{${expr}}" must use {args.<name>} or {representations.<name>}`,
+        severity: "error",
+        attribute: "x-rest-binding",
+      });
+      continue;
+    }
+    const [, scope, name] = parsed;
+    if (scope === "args" && declaredArgs !== null && !declaredArgs.has(name)) {
+      errors.push({
+        path,
+        message: `x-rest-binding placeholder "{args.${name}}" does not match a declared operation argument`,
+        severity: "error",
+        attribute: "x-rest-binding",
+      });
+    }
+  }
+}
+
+/**
+ * Validate a declarative `x-rest-binding` object.
+ */
+export function validateRestBinding(
+  binding: unknown,
+  path: string,
+  declaredArgNames?: Iterable<string>,
+): ValidationError[] {
+  const errors: ValidationError[] = [];
+  if (!isPlainObject(binding)) {
+    errors.push({
+      path,
+      message: "x-rest-binding must be an object",
+      severity: "error",
+      attribute: "x-rest-binding",
+    });
+    return errors;
+  }
+
+  for (const key of Object.keys(binding)) {
+    if (!REST_BINDING_KEYS.has(key)) {
+      errors.push({
+        path: `${path}.${key}`,
+        message: `Unknown x-rest-binding property "${key}"`,
+        severity: "error",
+        attribute: "x-rest-binding",
+      });
+    }
+  }
+
+  if (binding.method !== "GET") {
+    errors.push({
+      path: `${path}.method`,
+      message: `x-rest-binding.method must be "GET" (received ${JSON.stringify(binding.method)})`,
+      severity: "error",
+      attribute: "x-rest-binding",
+    });
+  }
+
+  if (binding.baseUrl !== undefined && !isSafeBaseUrl(binding.baseUrl)) {
+    errors.push({
+      path: `${path}.baseUrl`,
+      message:
+        "x-rest-binding.baseUrl must be an http:// or https:// URL without credentials, query, or fragment",
+      severity: "error",
+      attribute: "x-rest-binding",
+    });
+  }
+
+  const declaredArgs =
+    declaredArgNames !== undefined ? new Set(declaredArgNames) : null;
+
+  if (typeof binding.path !== "string" || !binding.path.startsWith("/")) {
+    errors.push({
+      path: `${path}.path`,
+      message: 'x-rest-binding.path must be a string starting with "/"',
+      severity: "error",
+      attribute: "x-rest-binding",
+    });
+  } else {
+    validatePlaceholders(binding.path, declaredArgs, `${path}.path`, errors);
+  }
+
+  if (binding.params !== undefined) {
+    if (!isPlainObject(binding.params)) {
+      errors.push({
+        path: `${path}.params`,
+        message:
+          "x-rest-binding.params must be an object mapping strings to strings",
+        severity: "error",
+        attribute: "x-rest-binding",
+      });
+    } else {
+      for (const [k, v] of Object.entries(binding.params)) {
+        if (typeof v !== "string") {
+          errors.push({
+            path: `${path}.params.${k}`,
+            message: `x-rest-binding.params.${k} must be a string`,
+            severity: "error",
+            attribute: "x-rest-binding",
+          });
+        } else {
+          validatePlaceholders(v, declaredArgs, `${path}.params.${k}`, errors);
+        }
+      }
+    }
+  }
+
+  if (binding.headers !== undefined) {
+    if (!isPlainObject(binding.headers)) {
+      errors.push({
+        path: `${path}.headers`,
+        message:
+          "x-rest-binding.headers must be an object mapping strings to strings",
+        severity: "error",
+        attribute: "x-rest-binding",
+      });
+    } else {
+      for (const [k, v] of Object.entries(binding.headers)) {
+        if (typeof v !== "string") {
+          errors.push({
+            path: `${path}.headers.${k}`,
+            message: `x-rest-binding.headers.${k} must be a string`,
+            severity: "error",
+            attribute: "x-rest-binding",
+          });
+        }
+      }
+    }
+  }
+
+  if (binding.responseMapping !== undefined) {
+    if (!isPlainObject(binding.responseMapping)) {
+      errors.push({
+        path: `${path}.responseMapping`,
+        message:
+          "x-rest-binding.responseMapping must be an object mapping field names to dot-separated REST paths",
+        severity: "error",
+        attribute: "x-rest-binding",
+      });
+    } else {
+      for (const [k, v] of Object.entries(binding.responseMapping)) {
+        if (typeof v !== "string" || !DOTTED_FIELD_PATH_PATTERN.test(v)) {
+          errors.push({
+            path: `${path}.responseMapping.${k}`,
+            message: `x-rest-binding.responseMapping.${k} must be a dot-separated field path`,
+            severity: "error",
+            attribute: "x-rest-binding",
+          });
+        }
+      }
+    }
+  }
+
+  for (const numKey of ["timeoutMs", "maxResponseBytes"] as const) {
+    const val = binding[numKey];
+    if (val !== undefined) {
+      if (typeof val !== "number" || !Number.isInteger(val) || val < 1) {
+        errors.push({
+          path: `${path}.${numKey}`,
+          message: `x-rest-binding.${numKey} must be a positive integer`,
+          severity: "error",
+          attribute: "x-rest-binding",
+        });
+      }
+    }
+  }
+
+  return errors;
+}
+
+function validateOperations(
+  operations: unknown,
+  path: string,
+): ValidationError[] {
+  const errors: ValidationError[] = [];
+  if (!isPlainObject(operations)) {
+    errors.push({
+      path,
+      message: "x-graphql-operations must be an object",
+      severity: "error",
+      attribute: "x-graphql-operations",
+    });
+    return errors;
+  }
+
+  for (const groupName of ["queries", "mutations", "subscriptions"]) {
+    const group = operations[groupName];
+    if (group === undefined) continue;
+    if (!isPlainObject(group)) {
+      errors.push({
+        path: `${path}.${groupName}`,
+        message: `x-graphql-operations.${groupName} must be an object`,
+        severity: "error",
+        attribute: "x-graphql-operations",
+      });
+      continue;
+    }
+    for (const [fieldName, fieldConfig] of Object.entries(group)) {
+      if (!isPlainObject(fieldConfig)) continue;
+      if (fieldConfig["x-rest-binding"] !== undefined) {
+        const argsObj = fieldConfig.args ?? fieldConfig.arguments;
+        const declaredArgNames = isPlainObject(argsObj)
+          ? Object.keys(argsObj)
+          : [];
+        errors.push(
+          ...validateRestBinding(
+            fieldConfig["x-rest-binding"],
+            `${path}.${groupName}.${fieldName}.x-rest-binding`,
+            declaredArgNames,
+          ),
+        );
+      }
+    }
+  }
+
+  return errors;
+}
 
 /**
  * Validate all x-graphql extensions in a JSON Schema
@@ -476,6 +745,15 @@ export function validateExtensions(
     });
   }
 
+  if (extensions.operations !== undefined) {
+    errors.push(
+      ...validateOperations(
+        extensions.operations,
+        `${path}.x-graphql-operations`,
+      ),
+    );
+  }
+
   return errors;
 }
 
@@ -549,6 +827,10 @@ export function validateExtensionValue(
           attribute,
         });
       }
+      break;
+
+    case "x-graphql-operations":
+      errors.push(...validateOperations(value, `${path}.x-graphql-operations`));
       break;
 
     case "x-graphql-implements":

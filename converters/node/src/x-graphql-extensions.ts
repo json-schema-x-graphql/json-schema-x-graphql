@@ -91,11 +91,17 @@ export interface GraphQLOperations {
   subscriptions?: Record<string, OperationConfig>;
 }
 
+import type { RestBinding } from "./interfaces.js";
+
+export type { RestBinding };
+
 export interface OperationConfig {
   type?: string;
   description?: string;
+  args?: Record<string, FieldArgument>;
   arguments?: Record<string, FieldArgument>;
   deprecated?: boolean | string;
+  "x-rest-binding"?: RestBinding;
 }
 
 export interface GraphQLScalarConfig {

@@ -9,6 +9,7 @@
  */
 
 import { formatGraphQLValue } from "../graphql-literal.js";
+import type { RestBinding } from "../interfaces.js";
 
 export interface OperationArgument {
   name: string;
@@ -23,6 +24,7 @@ export interface OperationField {
   description?: string;
   arguments: OperationArgument[];
   deprecated?: string;
+  restBinding?: RestBinding;
 }
 
 export interface OperationsConfig {
@@ -44,6 +46,7 @@ interface FieldConfig {
   args?: Record<string, ArgumentConfig>;
   arguments?: Record<string, ArgumentConfig>;
   deprecated?: boolean | string;
+  "x-rest-binding"?: RestBinding;
 }
 
 /** Parse `x-graphql-operations` from the schema root. */
@@ -87,12 +90,20 @@ function parseOperationGroup(group: unknown): OperationField[] {
             ? ""
             : undefined;
       const arguments_ = parseArguments(fieldObj.args ?? fieldObj.arguments);
+      const rawBinding = fieldObj["x-rest-binding"];
+      const restBinding =
+        rawBinding &&
+        typeof rawBinding === "object" &&
+        !Array.isArray(rawBinding)
+          ? rawBinding
+          : undefined;
       const result: OperationField = {
         name,
         graphqlType,
         description,
         arguments: arguments_,
         deprecated,
+        ...(restBinding !== undefined ? { restBinding } : {}),
       };
       return result;
     })

@@ -41,6 +41,23 @@
           "q": {
             "type": "String!"
           }
+        },
+        "x-rest-binding": {
+          "method": "GET",
+          "path": "/search",
+          "params": {
+            "q": "{args.q}",
+            "format": "json",
+            "limit": "5"
+          },
+          "responseMapping": {
+            "latitude": "lat",
+            "longitude": "lon",
+            "name": "name",
+            "displayName": "display_name"
+          },
+          "timeoutMs": 5000,
+          "maxResponseBytes": 1048576
         }
       }
     }

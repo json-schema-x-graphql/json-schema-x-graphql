@@ -43,12 +43,19 @@ function parseOperationGroup(group) {
                 ? ""
                 : undefined;
         const arguments_ = parseArguments(fieldObj.args ?? fieldObj.arguments);
+        const rawBinding = fieldObj["x-rest-binding"];
+        const restBinding = rawBinding &&
+            typeof rawBinding === "object" &&
+            !Array.isArray(rawBinding)
+            ? rawBinding
+            : undefined;
         const result = {
             name,
             graphqlType,
             description,
             arguments: arguments_,
             deprecated,
+            ...(restBinding !== undefined ? { restBinding } : {}),
         };
         return result;
     })

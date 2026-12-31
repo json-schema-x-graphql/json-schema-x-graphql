@@ -1,0 +1,9 @@
+type SearchResult {
+  id: ID
+  label: String
+}
+
+type Query {
+  """Searches a REST-backed index."""
+  search(q: String!): [SearchResult!]!
+}
