@@ -24,6 +24,9 @@ module.exports = [
         // `performance` is a Node global since Node 16 and is used by the
         // API server and the benchmark harness.
         performance: "readonly",
+        // `URL` is a WHATWG global available in Node (>=10) and browsers;
+        // the REST-binding validator uses it to parse and constrain baseUrl.
+        URL: "readonly",
         clearImmediate: "readonly",
         clearInterval: "readonly",
         clearTimeout: "readonly",

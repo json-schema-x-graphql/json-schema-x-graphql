@@ -57,10 +57,9 @@ describe("validateRestBinding", () => {
       ]);
     }
     expect(
-      messages(
-        { ...PILOT_BINDING, baseUrl: "https://example.test:8443/api" },
-        ["q"],
-      ),
+      messages({ ...PILOT_BINDING, baseUrl: "https://example.test:8443/api" }, [
+        "q",
+      ]),
     ).toEqual([]);
   });
 
