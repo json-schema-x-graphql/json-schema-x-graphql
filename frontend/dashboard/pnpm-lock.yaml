@@ -21,7 +21,7 @@ overrides:
   follow-redirects@<1.16.2: ^1.16.2
   immutable: ^5.1.8
   js-yaml@<3.15.3: 3.15.3
-  js-yaml@>=4.0.0 <4.3.2: 4.3.2
+  js-yaml@>=4.0.0 <4.3.3: 4.3.3
   glob: ^15.0.14
   glob@<15.0.14: ^15.0.14
   '@isaacs/nonrecursive-glob-match': ^1.1.11
@@ -6894,10 +6894,6 @@ packages:
 
   js-yaml@3.15.3:
     resolution: {integrity: sha512-QsPdBRWuIiRWy9ig+QjZEKaDTc89F1q8fvfiT2ZKPEm0iZbIxsL3zeivFQY0qyGNIartbFz2UEm8RGgMU5mVBQ==}
-    hasBin: true
-
-  js-yaml@4.3.2:
-    resolution: {integrity: sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==}
     hasBin: true
 
   js-yaml@4.3.3:
@@ -16024,7 +16020,7 @@ snapshots:
   cosmiconfig@8.3.6(typescript@7.1.2):
     dependencies:
       import-fresh: 3.3.1
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       parse-json: 5.2.0
       path-type: 4.0.0
     optionalDependencies:
@@ -18367,10 +18363,6 @@ snapshots:
     dependencies:
       argparse: 1.0.10
       esprima: 4.0.1
-
-  js-yaml@4.3.2:
-    dependencies:
-      argparse: 2.0.1
 
   js-yaml@4.3.3:
     dependencies:
@@ -21013,7 +21005,7 @@ snapshots:
       core-types-suretype: 3.2.0
       core-types-ts: 4.1.0
       globby: 13.2.2
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       oppa: 0.4.0
       terminal-link: 3.0.0
 
