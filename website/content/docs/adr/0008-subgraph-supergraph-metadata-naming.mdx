@@ -112,3 +112,12 @@ This naming convention provides:
 
 - Apollo Federation Documentation: https://www.apollographql.com/docs/apollo-server/federation/
 - Federation Type Sharing Pattern: https://www.apollographql.com/docs/apollo-server/federation/type-sharing/
+
+## Current state (2026-12-31)
+
+The convention is still enforced and unchanged:
+
+- `validateSubgraphNaming()` remains in `frontend/subgraph-composer/src/lib/federation-validator.js`, with `templates.js` emitting the namespaced metadata and `__tests__/federation-validator.test.js` covering the rules.
+- The website reference pages `website/content/docs/reference/supergraph-entity-design.mdx` and `website/content/docs/reference/sdl-linter.mdx` document the same namespaces.
+- The build-time precompilation pipeline for `examples/mesh-gateway` ([ADR 0012](/docs/adr/0012-build-time-schema-precompilation)) is a separate track: its compiled artifacts (`compiled/manifest.json` plus deterministic SDL) carry source/SDL sha256 hashes and do not use the supergraph/subgraph metadata namespaces, so nothing in this ADR has been renamed or replaced.
+- Federation directive output now targets v2.15 ([ADR 0019](/docs/adr/0019-federation-v2-15-direction)); that change affects emitted `@link`/directive SDL, not these `x-graphql-*` metadata names.

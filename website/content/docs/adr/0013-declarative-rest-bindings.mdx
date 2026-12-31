@@ -1,0 +1,46 @@
+---
+title: "0013: Declarative REST Bindings (x-rest-binding) and the REST Orchestration Engine"
+---
+
+# 0013: Declarative REST Bindings (x-rest-binding) and the REST Orchestration Engine
+
+Date: 2026-12-31
+
+## Status
+
+Accepted (implemented in PR #478, issue #174).
+
+## Context
+
+`examples/mesh-gateway` executed REST calls imperatively: `gateway.js`'s `executeRESTOperation()` looked up per-service operation config from `endpoints-config.yaml`, interpolated `{args.*}` / `{representations.*}` templates into paths and query params, and called axios with no timeout, no response size limit, no redirect or origin guards, and generic error strings. Separately, the extensions meta-schema (`schema/x-graphql-extensions.schema.json`, top-level `unevaluatedProperties: false`) did not define `x-graphql-operations`, so a binding-annotated schema could not even be validated. The design is recorded in `docs/plans/features/gateway-rest-bindings.md` (issue #174).
+
+## Decision
+
+Make REST execution declarative, metadata-only, and extracted at compile time:
+
+1. **`x-rest-binding` metadata.** Nested under an operation field inside `x-graphql-operations`: `method` (v1 supports `GET` only), `path` (with `{args.*}` / `{representations.*}` placeholders), and optional `baseUrl`, `params`, `headers`, `responseMapping`, `timeoutMs`, `maxResponseBytes`. Unknown properties are rejected. The contract is documented in `docs/reference/x-graphql/X-REST-BINDING.md`.
+2. **Metadata-only semantics.** Both converter engines preserve `x-rest-binding` without changing generated SDL; the parity scope is source-schema ↔ sidecar fidelity plus Node/Rust SDL parity (SDL does not reconstruct operations). This keeps the byte-parity contract of [ADR 0011](/docs/adr/0011-dual-engine-converter-parity) intact.
+3. **Compile-time extraction.** `compile-schemas` ([ADR 0012](/docs/adr/0012-build-time-schema-precompilation)) validates each binding, defaults `baseUrl`/`User-Agent` from the endpoint config, and writes the versioned sidecar `compiled/rest-bindings.json` (`bindingsFormatVersion: "1.0"`), keyed by subgraph name then `kind.fieldName`, filling the manifest's reserved `bindingsPath`/`bindingsSha256` slots.
+4. **Meta-schema registration precedes validation.** The meta-schema gained `^x-graphql-operations$` and `x-rest-binding` definitions; validators register it before compiling `$ref`s against it (ajv `addSchema`, demonstrated in `converters/node/src/rest-binding.test.ts`). `converters/node/src/x-graphql-validator.ts` adds `validateRestBinding()` with `baseUrl` origin checks (no credentials/query/fragment), dotted response-path patterns, and placeholder validation.
+5. **Generic `RESTOrchestrationEngine`.** `examples/mesh-gateway/rest-orchestration-engine.js` executes bindings with: a streaming size cap (axios `maxContentLength` enforced while streaming, re-checked after download), cross-origin redirect blocking (same-origin redirects still allowed), dot-segment rejection in path handling, per-binding timeouts, and opaque error messages that never surface upstream bodies, URLs, or headers.
+
+## Consequences
+
+### Positive
+
+- **Schemas become the single declaration site** for REST behavior; gateway code no longer carries parallel imperative operation config.
+- **Security guards are centralized and testable**: `rest-orchestration-engine.test.js` and `rest-bindings.test.js` exercise encoding, mapping, timeout abort, oversize rejection, and error sanitization against a local HTTP mock.
+- **Fits the precompilation model**: deterministic sidecar + hashes; engines stay SDL-stable.
+
+### Negative
+
+- v1 covers GET only; POST/mutation execution, pagination, gRPC/protobuf (#176), and OpenAPI ingestion (#175) remain out of scope.
+- A second validation surface (meta-schema definitions plus hand-rolled binding checks) must stay in sync with the reference doc.
+- The sidecar adds an artifact kind to the manifest format, versioned as `bindingsFormatVersion: "1.0"`.
+
+## References
+
+- `docs/reference/x-graphql/X-REST-BINDING.md`, `docs/plans/features/gateway-rest-bindings.md`
+- `examples/mesh-gateway/rest-orchestration-engine.js`, `examples/mesh-gateway/compiled/rest-bindings.json`
+- `schema/x-graphql-extensions.schema.json`, `converters/node/src/x-graphql-validator.ts`, `converters/node/src/rest-binding.test.ts`
+- PR #478 (issue #174). Related: [ADR 0012](/docs/adr/0012-build-time-schema-precompilation), [ADR 0011](/docs/adr/0011-dual-engine-converter-parity), [ADR 0024](/docs/adr/0024-meta-schema-dialect-posture).

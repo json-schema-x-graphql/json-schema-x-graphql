@@ -1,0 +1,47 @@
+---
+title: "0012: Build-Time Schema Precompilation for the Mesh Gateway"
+---
+
+# 0012: Build-Time Schema Precompilation for the Mesh Gateway
+
+Date: 2026-12-31
+
+## Status
+
+Accepted (implemented in PR #476, issue #173).
+
+## Context
+
+`examples/mesh-gateway` originally converted its static JSON Schema catalog at runtime: `gateway.js` lazily imported `@json-schema-x-graphql/core` (ESM-only, imported from CommonJS via `getConverter()`) and converted each endpoint's schema during startup. Conversion failures surfaced at boot, startup time was coupled to the converter, and there was no verifiable record of which schema bytes produced which SDL. The design is recorded in `docs/plans/features/gateway-precompile.md` (issue #173).
+
+## Decision
+
+Precompile the catalog at build time into deterministic, self-verifying artifacts:
+
+1. **Compile command.** `pnpm compile-schemas` (root script; `examples/mesh-gateway/scripts/compile-schemas.mjs`) converts every endpoint schema with the Node engine ([ADR 0011](/docs/adr/0011-dual-engine-converter-parity)) and writes `examples/mesh-gateway/compiled/`: one SDL file per endpoint (byte-deterministic formatting, endpoints processed in sorted order, single trailing newline) plus `manifest.json`.
+2. **Versioned manifest.** `compiled/manifest.json` (`formatVersion: "1.0"`, defined in `examples/mesh-gateway/lib/artifacts.js`) records per artifact: `sdlPath`, `sdlSha256` (hash of the exact SDL bytes), source schema paths with sha256 hashes, the `endpointsConfig` hash, and a reserved `bindingsPath`/`bindingsSha256` slot that [ADR 0013](/docs/adr/0013-declarative-rest-bindings) fills.
+3. **Fail-fast staleness verification.** Gateway startup refuses missing, stale, or corrupt artifacts: hash/path mismatches and `formatVersion` mismatches abort with an explicit remedy message (`lib/artifacts.js`); the manifest is the verification record.
+4. **Runtime conversion is opt-in only.** `MESH_GATEWAY_COMPILE_MODE=dev` converts at runtime and logs an explicit warning (`examples/mesh-gateway/gateway.js`). Production startup loads compiled SDL directly and does not instantiate the converter.
+5. **Tests.** `examples/mesh-gateway/scripts/compile-schemas.test.js` (node --test) covers determinism and verification behavior.
+
+Trajectory: this compiled-artifact contract is the prerequisite for the gateway spine recorded in `docs/plans/features/INDEX.md` — OpenAPI `specSource` resolution (#175) and the dynamic hot-reload registry / admin control plane (#177, plan only, implementation blocked on this contract: `docs/plans/features/gateway-hot-reload.md` on the `feat/gateway-hot-reload` branch).
+
+## Consequences
+
+### Positive
+
+- **Deterministic, reviewable artifacts**: SDL diffs and sha256 hashes are visible in pull requests; startup no longer depends on the converter.
+- **Self-verifying**: hash or format mismatches fail fast with a remedy message instead of silently serving stale SDL.
+- **Enables the gateway spine**: hot reload (#177) can swap immutable compiled generations atomically because the artifact contract is hash-verified.
+
+### Negative
+
+- Artifacts must be regenerated and committed when schemas change (mitigated by the fail-fast check, the `compile-schemas` script, and tests).
+- The compiled output in the repository is a second copy of conversion results (mitigated by manifest hashes and deterministic formatting).
+- The example now carries a build step that a pure-runtime gateway would not need.
+
+## References
+
+- `docs/plans/features/gateway-precompile.md`, `docs/plans/features/INDEX.md`
+- `examples/mesh-gateway/scripts/compile-schemas.mjs`, `examples/mesh-gateway/lib/artifacts.js`, `examples/mesh-gateway/compiled/manifest.json`, `examples/mesh-gateway/gateway.js`
+- PR #476 (issue #173). Related: [ADR 0011](/docs/adr/0011-dual-engine-converter-parity), [ADR 0013](/docs/adr/0013-declarative-rest-bindings), [ADR 0019](/docs/adr/0019-federation-v2-15-direction) (compiled headers still carry the pre-#482 `federation/v2.9` link until regenerated).

@@ -1,0 +1,45 @@
+---
+title: "0017: pnpm Workspace Topology"
+---
+
+# 0017: pnpm Workspace Topology
+
+Date: 2026-12-31
+
+## Status
+
+Accepted (workspace layout as recorded in `pnpm-workspace.yaml` and `.github/dependabot.yml`; vendored-editor coverage added in PR #387, issue #359).
+
+## Context
+
+The repository mixes a pnpm monorepo with components that must not join it: the dashboard (independent dependency surface and build), three vendored graphql-editor copies (upstream code with their own manifests), mockforge (standalone server), and the visual-json submodule (read-only upstream). The topology determines lockfile count, Dependabot coverage, and where security override floors must be duplicated (see [ADR 0014](/docs/adr/0014-dependency-audit-floors)).
+
+## Decision
+
+1. **Root workspace** (`pnpm-workspace.yaml`): `converters/node`, `converters/cli`, `frontend/subgraph-composer`, `website`, `examples/mesh-gateway`, and `external/visual-json` (plus its package globs). `packageManager: pnpm@11.14.0`; CI's `pnpm/action-setup` (SHA-pinned) resolves the pnpm version from this root pin.
+2. **Deliberate standalone workspaces**, each with its own lockfile, `packageManager` pin, and explicit Dependabot entry in `.github/dependabot.yml`:
+   - `frontend/dashboard` — `pnpm@10.13.1`; its own `pnpm-workspace.yaml` lists no package members, only override floors synced with the root.
+   - Three vendored graphql-editor copies, each a standalone pnpm workspace with its own lockfile: `frontend/dashboard/tools/graphql-editor` (the copy CI builds and the dashboard serves — the "Build GraphQL Editor" job in `composition-pipeline.yml`), `frontend/dashboard/scripts/tools/graphql-editor`, and `scripts/legacy-reference/tools/graphql-editor`. Dependabot needs one entry per copy or the lockfiles drift silently (issue #359, ~71 open alerts at the time; implemented in PR #387).
+   - `servers/mockforge` — standalone; covered by the production audit gate but lacking a Dependabot entry until the follow-up tracked in issue #360.
+3. **Submodule handling.** `external/visual-json` is a git submodule (vercel-labs/visual-json, `.gitmodules`) and a workspace member for building, but it is pinned and read-only upstream: its advisories are reported in CI (`continue-on-error`) and Dependabot tracks it from `/external/visual-json`, while remediation requires an upstream release or a deliberately maintained fork.
+4. **Rust.** The Cargo workspace root is the repository root (virtual manifest with member `converters/rust`) and `Cargo.lock` lives there, so Dependabot's cargo entry runs from `/` to keep the lockfile in sync with `converters/rust/Cargo.toml` (comment in `.github/dependabot.yml`, referencing #350, which merged a Cargo.toml bump without a lockfile update).
+
+## Consequences
+
+### Positive
+
+- Each component's dependency graph stays independent where it must be; the converter spine stays coherent under one root workspace.
+- Dependabot coverage is explicit per lockfile (root, dashboard, three editor copies, mockforge, visual-json, cargo, github-actions) — no lockfile is unmonitored.
+- The dashboard and vendored editors can adopt upstream changes without dragging the root workspace.
+
+### Negative
+
+- Six-plus npm lockfiles plus Cargo.lock to maintain; override floors must be manually synchronized between root and dashboard.
+- Vendored copies duplicate upstream code (three lockfile-bearing copies plus the lockfile-less source copy `frontend/graphql-editor`); editor updates require re-vendoring and regenerating lockfiles (PR #387, #403).
+- `packageManager` pins differ across workspaces (pnpm 11.14.0 root; 10.13.1 dashboard and converters/node; 11.5.2 mesh-gateway), so tooling must respect per-workspace pins.
+
+## References
+
+- `pnpm-workspace.yaml`, `frontend/dashboard/pnpm-workspace.yaml`, `.github/dependabot.yml`, `.gitmodules`
+- `.github/workflows/composition-pipeline.yml` (Build GraphQL Editor), `.github/workflows/security-audit.yml`
+- Issues #359, #360, #350; PRs #387, #403. Related: [ADR 0014](/docs/adr/0014-dependency-audit-floors), [ADR 0016](/docs/adr/0016-mise-prek-toolchain), [ADR 0018](/docs/adr/0018-deliberate-version-pins), [ADR 0004](/docs/adr/0004-use-graphql-editor-for-visualization).

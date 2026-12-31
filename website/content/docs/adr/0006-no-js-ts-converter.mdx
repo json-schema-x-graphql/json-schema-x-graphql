@@ -8,7 +8,7 @@ Date: 2024-07-29
 
 ## Status
 
-Accepted
+Superseded by [ADR 0011: Dual-Engine Converter with Byte-Identical Parity](/docs/adr/0011-dual-engine-converter-parity) (2026-12-31): a Node/TypeScript converter is now a first-class, parity-locked implementation alongside the Rust engine.
 
 ## Context
 
@@ -37,3 +37,9 @@ This is a strategic decision to prioritize performance and responsiveness above 
 - **Higher Barrier to Contribution**: The project's core logic will be less accessible to the broad community of JavaScript/TypeScript developers. Contributing to the converter will require knowledge of Rust.
 - **WASM Integration Complexity**: This decision necessitates the use of a more complex build pipeline involving `wasm-pack` and careful management of the interface between JavaScript and the WASM module.
 - **Exclusion of JS/TS Ecosystem**: We cannot leverage the rich ecosystem of JavaScript libraries for schema parsing, validation, or transformation directly within our core conversion logic. We are reliant on the Rust ecosystem (crates) for these needs.
+
+## Current state (2026-12-31)
+
+The "sole implementation" statement is no longer true. `converters/node` (package `@json-schema-x-graphql/core`) is a first-class converter engine: a root pnpm workspace member, consumed by `examples/mesh-gateway`, `frontend/subgraph-composer`, and repository scripts, with output held byte-identical to the Rust engine's by the parity and 3-cycle round-trip jobs in `.github/workflows/comprehensive-tests.yml` (`scripts/test-parity.sh`, `converters/node/src/parity.test.ts`, `scripts/roundtrip-ci.mjs`). Release artifacts bundle both engines: native `jxql` binaries (gnu/musl), a WASM bundle, and Node CLI bundles (`.github/workflows/release.yml` — [ADR 0015](/docs/adr/0015-supply-chain-release-integrity)).
+
+The original rationale — performance and a single source of truth — is addressed differently now: one canonical behavior, two implementations, CI-enforced identical output ([ADR 0011](/docs/adr/0011-dual-engine-converter-parity)). The trade-off this ADR warned about (maintaining two implementations) is accepted deliberately, with the parity suite as the divergence guard. The historical text above is kept as the record of the original decision.

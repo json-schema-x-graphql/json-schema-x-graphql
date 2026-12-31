@@ -1,0 +1,41 @@
+---
+title: "0018: Deliberate Version Pins"
+---
+
+# 0018: Deliberate Version Pins
+
+Date: 2026-12-31
+
+## Status
+
+Accepted — the pins below are deliberate and Dependabot-guarded. The TypeScript 7 migration itself is Deferred/Blocked (issue #404).
+
+## Context
+
+Three version constraints cannot be expressed as ordinary "keep latest" ranges because transitive requirements conflict. Each produced dead Dependabot pull requests (bumps that resolve back to the pin, or upgrades that break the build) until the constraint and its unblock condition were documented in comments.
+
+## Decision
+
+1. **Vite 6 pin.** Root override `vite: ^6.4.6` plus range-qualified `vite@<6.4.6: ^6.4.6`. `@vitejs/plugin-react` 6.x requires Vite 7, but `frontend/subgraph-composer` builds on Vite 6; plugin-react 6.2.1 fails `vite build` with `ERR_PACKAGE_PATH_NOT_EXPORTED` for `vite/internal` (observed in PR #356). Dependabot ignores `@vitejs/plugin-react` and `vite` major updates, with a comment saying to remove the rules once the Vite 7 migration lands (`.github/dependabot.yml`). The declared version is pinned alongside the floor (PR #464).
+2. **mermaid double-pin.** Global floor `mermaid: 11.17.0` because Nextra 4.6.1 pulls `@theguild/remark-mermaid`, which requires mermaid ^11; scoped override `"subgraph-composer>mermaid": 12.3.0` because the composer declares 12.3.0 and renders ER diagrams with it (PR #395; comment in `pnpm-workspace.yaml`). A bump proposed against either resolves back to the pin, so Dependabot ignores `mermaid` entirely (comment in `.github/dependabot.yml`); the dashboard, a separate workspace with no mermaid pin, keeps receiving real bumps.
+3. **TypeScript 7 deferral.** TypeScript 7 is the native compiler and does not expose the JavaScript compiler API that `ts-jest` needs (ts-jest pins `typescript <7`), so every test suite fails to run under TS 7. The migration is tracked in issue #404; Dependabot ignores typescript majors (PR #405) so the rest of the dependency group (eslint 10, the `@graphql-codegen` majors, ...) keeps flowing instead of blocking. The `feat/typescript-7` scope plan (`docs/plans/features/INDEX.md`) records the blocked state: `@typescript/native` 404, `@typescript/typescript6` 6.0.2 (below the required `^6.0.3`); only tsconfig hardening (`"types": ["node"]`) is unblocked.
+
+## Consequences
+
+### Positive
+
+- Dead pull requests are eliminated; conflicting transitive requirements coexist without forcing one workspace's version on another.
+- Every pin carries a comment pointing at the issue or PR that unblocks it, so the constraint is discoverable at the point of change.
+- The range-qualified override style (paired keys) keeps pins from dragging healthy ranges upward.
+
+### Negative
+
+- Pins rot silently if their blocking issues stall (watch items: #404 for TS 7, the Vite 7 migration, mermaid major convergence).
+- The mermaid pin interacts with the katex audit allowlist ([ADR 0014](/docs/adr/0014-dependency-audit-floors): the katex fix is a major bump that breaks the mermaid 11.x peer requirement).
+- Three Dependabot ignore rules (plus the scoped overrides) must be revisited when their unblock conditions land; forgetting to remove them masks future real upgrades.
+
+## References
+
+- `pnpm-workspace.yaml` (overrides + rationale comments), `.github/dependabot.yml` (ignore rules + comments)
+- `frontend/subgraph-composer/package.json` (mermaid 12.3.0, Vite 6 toolchain), `website/package.json` (nextra 4.6.1)
+- `docs/plans/features/INDEX.md` (typescript-7 scope row); PRs #356, #395, #405, #464; issues #404, #356. Related: [ADR 0014](/docs/adr/0014-dependency-audit-floors), [ADR 0017](/docs/adr/0017-pnpm-workspace-topology), [ADR 0010](/docs/adr/0010-visual-editor-design) (mermaid 12.3.0 renders the composer ER diagrams).

@@ -8,7 +8,7 @@ Date: 2024-07-29
 
 ## Status
 
-Accepted
+Deprecated — Loro was not retained in the production codebase; the demo it motivated was removed at open-source launch. See the Current state section below.
 
 ## Context
 
@@ -29,10 +29,16 @@ The core of the application will use `loro`'s data structures to represent the d
 - **Future-Proofing for Collaboration**: By building on a CRDT foundation from the start, we are architecturally prepared for future multi-user, real-time collaboration features. CRDTs are specifically designed to handle concurrent edits from multiple sources without requiring complex conflict resolution logic.
 - **Performance**: `Loro` is implemented in Rust and is designed for high performance, which is crucial for a responsive user experience, especially when dealing with large schemas.
 - **Offline Support (Local-First)**: The local-first nature of `loro` means the application can work seamlessly offline. State is managed locally, and synchronization can happen whenever a network connection is available.
-- **Unified Data Model**: It provides a single, reliable source of truth for the application state that can be intake_processly synchronized between the Rust back end (WASM) and the front-end UI.
+- **Unified Data Model**: It provides a single, reliable source of truth for the application state that can be easily synchronized between the Rust back end (WASM) and the front-end UI.
 
 ### Negative
 
 - **Learning Curve**: CRDTs are a specialized data structure. The team may need to invest time in understanding their concepts and the specifics of the `loro` library to use it effectively.
 - **Increased Complexity**: Integrating a CRDT library adds a layer of abstraction compared to simpler state management solutions. This introduces some initial complexity to the codebase.
 - **Dependency**: We are adding a significant external dependency. While `loro` is a well-regarded project, we will be reliant on its continued maintenance and development.
+
+## Current state (2026-12-31)
+
+Loro is absent from every current dependency set (`converters/node`, `converters/cli`, `frontend/dashboard`, `frontend/subgraph-composer`, `website`, `examples/mesh-gateway`; no `loro` or `@rocicorp` package anywhere). The `loro-monaco` collaborative-editing demo this ADR motivated was removed from the active workspace during the open-source launch simplification (tracking issue #7, "future: Collaborative schema editing with Loro CRDT"); the removal deleted `frontend/demos/` and preserved the demo under `frontend/subgraph-composer/src/salvaged/loro-monaco/`. The approach is documented for future reference in `website/content/docs/internals/collaborative-editing.mdx` (status: deferred) and compared against Yjs in `website/content/docs/internals/crdt-comparison.mdx` ("Yjs vs Loro (CRDT)", which recommends Yjs for production stability and Loro for local-first features).
+
+Shipped front ends use conventional state management instead: the dashboard (`frontend/dashboard`) uses Zustand (`zustand ^5.1.1`) with `@monaco-editor/react`, and `frontend/subgraph-composer` is a plain React/Vite app. No CRDT-based synchronization ships today. The visual-editor decisions that replaced the demo's surface area are recorded in [ADR 0010](/docs/adr/0010-visual-editor-design) and [ADR 0004](/docs/adr/0004-use-graphql-editor-for-visualization).
