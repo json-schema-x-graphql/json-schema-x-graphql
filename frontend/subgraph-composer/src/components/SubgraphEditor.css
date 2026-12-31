@@ -75,12 +75,22 @@
 }
 
 /* ---------- Statistics ---------- */
+/* The Statistics section fills the remaining column height so the panel
+   spans to the bottom edge; .stats-display is the single scroll region
+   inside it (the outer .subgraph-preview scrolls as a safety valve on
+   very short viewports). */
+.subgraph-preview > .preview-section:last-child {
+  flex: 1 1 auto;
+  min-height: 160px;
+}
+
 .stats-display {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-3);
-  max-height: 420px;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   background: var(--color-background-card);
 }
@@ -129,13 +139,13 @@
 }
 
 /* ---------- Conflicts ---------- */
+/* No own scroll region: .stats-display scrolls the whole stats body so
+   the conflicts list never collapses into an unscrollable sliver. */
 .conflicts-details {
   padding: var(--space-3);
   background: var(--color-warning-muted);
   border: var(--border-width) solid var(--color-warning);
   border-radius: var(--radius-sm);
-  max-height: 300px;
-  overflow-y: auto;
 }
 
 .conflicts-title {
