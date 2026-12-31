@@ -1,0 +1,42 @@
+---
+title: "0020: simd-json Stance, Keep the Native Path and Defer the Broader Swap"
+---
+
+# 0020: simd-json Stance, Keep the Native Path and Defer the Broader Swap
+
+Date: 2026-12-31
+
+## Status
+
+Accepted — keep the native `simd-json` path; the broader swap is Deferred pending large-schema A/B benchmarks (issue #43).
+
+## Context
+
+Issue #43 asked whether simdjson should be adopted more broadly in the Rust converter. The repository already uses `simd-json` 0.19 (with the `serde_impl` feature) on non-WASM targets only — Dependabot keeps it bumped (PR #350, 0.18 → 0.19) — while WASM builds use `serde_json` deliberately. The question on the table was whether to extend simd-json further or contract it.
+
+## Decision
+
+As recorded in the scope inventory (`docs/plans/features/INDEX.md`, `rust-simdjson` row, issue #43):
+
+1. **KEEP the native `simd-json` path.** `converters/rust/Cargo.toml` declares `simd-json = { version = "0.19", features = ["serde_impl"] }` under `[target.'cfg(not(target_arch = "wasm32"))'.dependencies]`; `converters/rust/src/lib.rs` parses incoming schemas with `simd_json::from_slice` on native targets and `serde_json::from_str` on `wasm32`.
+2. **DEFER any broader swap** (replacing `serde_json` elsewhere, or a C++ simdjson binding) until large-schema A/B benchmarks prove at least a 15% gain without memory regression. Benchmark infrastructure exists (`converters/rust` criterion benches, root `scripts/benchmarks/`), but no swap lands on speculation.
+3. **WASM intentionally stays on `serde_json`.** The `wasm32` target keeps the bundle small and avoids simdjson's wasm-specific build/runtime concerns. The dual-engine parity contract ([ADR 0011](/docs/adr/0011-dual-engine-converter-parity)) is unaffected: the JSON parsing choice does not change output semantics.
+
+## Consequences
+
+### Positive
+
+- Native conversion gets simd-json parsing speed today with zero output risk; the benchmark gate prevents cargo-cult performance work.
+- Dependabot keeps the crate current (#350), and the Cargo target-gate makes the platform split explicit in the manifest.
+- The decision is recorded with measurable acceptance criteria (≥15%, no memory regression), so it can be revisited with evidence instead of re-litigated.
+
+### Negative
+
+- Two parsing paths (native vs WASM) must be reasoned about together in any parser-related change.
+- The deferred benchmark work stays open until large-schema pressure justifies it; issue #43 remains open.
+- `serde_json` remains a hard dependency for the WASM build regardless of native-path performance.
+
+## References
+
+- `converters/rust/Cargo.toml`, `converters/rust/src/lib.rs`, `docs/plans/features/INDEX.md`
+- Issue #43; PR #350. Related: [ADR 0011](/docs/adr/0011-dual-engine-converter-parity).

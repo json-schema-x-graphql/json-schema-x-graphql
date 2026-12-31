@@ -8,7 +8,7 @@ Date: 2025-12-14
 
 ## Status
 
-Proposed
+Accepted — the canonical rules are implemented in both engines; see the Current state section below.
 
 ## Context
 
@@ -156,3 +156,13 @@ type NestedObject {
 ## Next Steps
 
 - If accepted, I will add the proposed `ConverterOptions` shape to `converters/node` and `converters/rust` codepaths, add the new fixtures under `converters/test-data/`, and update `converters/node/src/parity.test.ts` to include tests that assert the default options and per-schema overrides produce the expected SDL/AST.
+
+## Current state (2026-12-31)
+
+The canonical defaults are implemented and locked by tests; this ADR's status moves from Proposed to Accepted:
+
+- **Node**: `ConverterOptions` in `converters/node/src/interfaces.ts` (`descriptionBlockThreshold`, `emitEmptyTypes`, `inlineObjectThreshold`, `refNaming`); defaults applied in `converters/node/src/converter.ts` (`?? 80`, `?? false`, `?? 3`); the per-schema override `x-graphql-inline-object-threshold` is honored there.
+- **Rust**: the internal `ConversionOptions` in `converters/rust/src/types.rs` carries the same defaults (`description_block_threshold: 80`, `emit_empty_types: false`, `inline_object_threshold: 3`, `ref_naming: RefNaming::Basename`); `converters/rust/src/json_to_graphql.rs` applies the block-description rule. The public `ConverterOptions` (`converters/rust/src/api_types.rs`) exposes a different option shape (`validate`, `includeDescriptions`, `namingConvention`, ...) that maps onto the same internal canonical rules; byte-parity keeps observable defaults identical.
+- **Fixtures and tests**: the Implementation Plan was executed — `converters/test-data/adr_description_block.json`, `adr_empty_object.json`, `adr_small_inline.json`, `adr_small_inline_override.json`, `adr_ref_naming_collision.json`, asserted by `converters/node/src/adr.options.test.ts` ("ADR: ConverterOptions canonical behaviors") and by the byte-parity suite ([ADR 0011](/docs/adr/0011-dual-engine-converter-parity)).
+
+Partial deviation from the original proposal: of the four suggested per-schema `x-graphql-*` overrides, only `x-graphql-inline-object-threshold` is wired in the converters; `x-graphql-description-block-threshold`, `x-graphql-emit-empty-types`, and `x-graphql-ref-naming` are not yet honored as schema-scoped overrides (the public `ConverterOptions` surface covers them).

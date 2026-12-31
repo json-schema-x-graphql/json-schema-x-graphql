@@ -6,15 +6,49 @@ title: ADR
 
 Documentation of key architectural decisions made throughout the project.
 
-## Available ADRs
+ADRs are historical records: decisions are annotated as they evolve (status changes and "Current state" sections) but never silently rewritten. Numbering and filenames are stable so links keep working.
 
-- [ADR 0001: Use async-graphql for parsing](/docs/adr/0001-use-async-graphql-for-parsing)
-- [ADR 0002: Use Loro for state management](/docs/adr/0002-use-loro-for-state-management)
-- [ADR 0003: Use Boon for JSON Schema validation](/docs/adr/0003-use-boon-for-json-schema-validation)
-- [ADR 0004: Use graphql-editor for visualization](/docs/adr/0004-use-graphql-editor-for-visualization)
-- [ADR 0005: Use React + Rust/WASM stack](/docs/adr/0005-use-react-rust-wasm-stack)
-- [ADR 0006: No JS/TS converter](/docs/adr/0006-no-js-ts-converter)
-- [ADR 0007: Canonical inline vs JSON and config](/docs/adr/0007-canonical-inline-vs-json-and-config)
-- [ADR 0008: Subgraph/Supergraph metadata naming](/docs/adr/0008-subgraph-supergraph-metadata-naming)
-- [ADR 0009: Use graphql-eslint for SDL linting](/docs/adr/0009-use-graphql-eslint-for-sdl-linting)
-- [ADR 0010: Visual Editor Design for Federated Subgraph ERD](/docs/adr/0010-visual-editor-design)
+## Converter Architecture
+
+- [ADR 0001: Use `async-graphql` for GraphQL Parsing in Rust Converter](/docs/adr/0001-use-async-graphql-for-parsing) — still accurate
+- [ADR 0005: Use React, Rust, and WASM for Web Application](/docs/adr/0005-use-react-rust-wasm-stack) — still accurate (the `loro` reference is deprecated)
+- [ADR 0006: Do Not Support a JavaScript/TypeScript Converter](/docs/adr/0006-no-js-ts-converter) — **superseded by ADR 0011**
+- [ADR 0007: Canonical rules for object inlining, naming, and converter options](/docs/adr/0007-canonical-inline-vs-json-and-config) — accepted; implemented in both engines
+- [ADR 0011: Dual-Engine Converter with Byte-Identical Parity](/docs/adr/0011-dual-engine-converter-parity)
+
+## Validation and Schema Design
+
+- [ADR 0003: Use Boon for JSON Schema Validation](/docs/adr/0003-use-boon-for-json-schema-validation) — deprecated; validation is hand-rolled in both engines
+- [ADR 0023: Standard Schema Boundary, Zod-Only Conversion](/docs/adr/0023-standard-schema-boundary)
+- [ADR 0024: Meta-Schema Dialect Posture, Evidence First](/docs/adr/0024-meta-schema-dialect-posture)
+
+## Federation
+
+- [ADR 0008: Subgraph/Supergraph Metadata Naming Convention](/docs/adr/0008-subgraph-supergraph-metadata-naming) — still accurate
+- [ADR 0009: Use GraphQL-ESLint for SDL Linting](/docs/adr/0009-use-graphql-eslint-for-sdl-linting) — still accurate (GraphQL-ESLint adoption partial: dashboard only)
+- [ADR 0019: Federation Direction, Target v2.15 and Keep Apollo Composition for Now](/docs/adr/0019-federation-v2-15-direction)
+
+## Visualization and Editors
+
+- [ADR 0002: Use Loro for State Management](/docs/adr/0002-use-loro-for-state-management) — deprecated; the demo it motivated was removed at open-source launch
+- [ADR 0004: Use GraphQL Editor for Visualization](/docs/adr/0004-use-graphql-editor-for-visualization) — implemented via the dashboard
+- [ADR 0010: Visual Editor Design for Federated Subgraph ERD](/docs/adr/0010-visual-editor-design) — phases 1–2 implemented
+
+## Gateway (mesh-gateway)
+
+- [ADR 0012: Build-Time Schema Precompilation for the Mesh Gateway](/docs/adr/0012-build-time-schema-precompilation)
+- [ADR 0013: Declarative REST Bindings (x-rest-binding) and the REST Orchestration Engine](/docs/adr/0013-declarative-rest-bindings)
+
+## Dependencies, Tooling, and CI
+
+- [ADR 0014: Dependency Audit Floors and Production-Only CI Audit](/docs/adr/0014-dependency-audit-floors)
+- [ADR 0015: Supply-Chain Release Integrity](/docs/adr/0015-supply-chain-release-integrity)
+- [ADR 0016: Toolchain Consolidation via mise and prek](/docs/adr/0016-mise-prek-toolchain)
+- [ADR 0017: pnpm Workspace Topology](/docs/adr/0017-pnpm-workspace-topology)
+- [ADR 0018: Deliberate Version Pins](/docs/adr/0018-deliberate-version-pins)
+- [ADR 0020: simd-json Stance, Keep the Native Path and Defer the Broader Swap](/docs/adr/0020-simd-json-stance)
+- [ADR 0022: CI Capacity Policy, Essential Checks Plus Caching](/docs/adr/0022-ci-capacity-policy)
+
+## Process
+
+- [ADR 0021: Worktree-per-Scope Multi-Agent Convention](/docs/adr/0021-worktree-per-scope-convention)

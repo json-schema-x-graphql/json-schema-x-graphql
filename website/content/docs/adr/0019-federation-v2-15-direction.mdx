@@ -1,0 +1,51 @@
+---
+title: "0019: Federation Direction, Target v2.15 and Keep Apollo Composition for Now"
+---
+
+# 0019: Federation Direction, Target v2.15 and Keep Apollo Composition for Now
+
+Date: 2026-12-31
+
+## Status
+
+Accepted for Federation v2.15 targeting (implemented in PR #482); adoption of `federation-composition-rs` is Proposed/conditional (issue #441).
+
+## Context
+
+Federation ecosystem research (PR #480; `docs/research/federation-ecosystem-2026.md`) established:
+
+- The latest Federation spec/build-pipeline version is **v2.15 (LTS)**, first released July 2026, with composition implemented in Rust (supergraphs semantically equivalent to prior lines).
+- Composition on Federation 2.0–2.14 reaches end-of-support on **2027-03-31** in GraphOS.
+- This repository emitted `@link(url: "https://specs.apollo.dev/federation/v2.9", ...)`, a version line already past end-of-support.
+- graphql-js 17 GA'd 2026-06-15; Apollo's federation packages accept graphql v17 as a peer dependency.
+
+Separately, issue #441 proposes `@graphql-hive/federation-composition` (Rust composition bindings) as a replacement for the current JavaScript composition tooling.
+
+## Decision
+
+1. **Target Federation v2.15 in both engines** (PR #482): `FEDERATION_VERSION = "2.15"` in `converters/node/src/directive-filter.ts` and `converters/rust/src/federation/directives.rs`. Injected/stub directive SDL was aligned with the v2 spec: `@shareable` now repeatable, `@external` drops the non-spec `reason:` argument, `@composeDirective(name: String!)` added, and `@context`, `@fromContext`, `@cacheTag` plus the `ContextFieldValue` scalar introduced. `x-graphql-federation-tag(s)` now emits repeatable `@tag` from both singular and plural keys across string / string[] / `{name}` / `[{name}]` shapes. The Rust twin was kept in parity in the same change (see [ADR 0011](/docs/adr/0011-dual-engine-converter-parity)).
+2. **Keep the current composition tooling for now.** Composition validation runs on `@theguild/federation-composition` (`scripts/validate-composition-drift.js` for drift detection — issues #83/#84; dashboard devDependency `^0.30.0`), and the CLI performs federation-aware validation (`converters/cli/src/scripts/validate-graphql.ts`, federation/composition report categories).
+3. **`federation-composition-rs` adoption is conditional** (issue #441; scope row in `docs/plans/features/INDEX.md`): adopt only if (a) its Node 26 requirement is reconciled with the repository's Node 24 baseline (`.mise.toml`, CI), and (b) byte-parity benchmarks against `output/federation/supergraph/*-supergraph.graphql` pass. Otherwise keep the current composition. Status: not adopted.
+4. **Federation examples follow `docs/plans/FEDERATION_EXAMPLES_PLAN.md`**: canonical Apollo Federation examples (Users/Reviews/Products and friends) are paired with JSON Schemas that regenerate the same SDL through the converters, closing the round-trip and exercising the metadata namespaces of [ADR 0008](/docs/adr/0008-subgraph-supergraph-metadata-naming).
+
+Known follow-ups (documented in PR #482, not yet done): `examples/mesh-gateway` compiled artifacts still carry `federation/v2.9` headers (regenerate via `compile-schemas`, [ADR 0012](/docs/adr/0012-build-time-schema-precompilation)); `converters/cli` still emits `v2.3` for `--include-schema-link`; `website/content/docs/federation.mdx` still describes v2.9 output; `@requiresScopes`/`@policy` keep `[[String!]!]!` instead of the spec `Scope`/`Policy` scalars (accepted by composition; minimal-diff choice).
+
+## Consequences
+
+### Positive
+
+- Converter output tracks the LTS line ahead of the 2027-03-31 composition end-of-support for 2.x lines below 2.15.
+- Injected directive SDL is spec-aligned; `@tag` emission closes a metadata gap that previously dropped tag annotations.
+- Composition stays on proven tooling while the Rust-composition evaluation proceeds on evidence.
+
+### Negative
+
+- v2.15 targeting leaves stale `federation/v2.9` headers in compiled artifacts and CLI output until the follow-ups land.
+- The conditional Rust-composition evaluation is a standing research item gated on Node baseline and benchmark work.
+- Website docs lag converter output (a docs-alignment pass like PR #481 is needed after follow-ups land).
+
+## References
+
+- `docs/research/federation-ecosystem-2026.md`, `docs/plans/FEDERATION_EXAMPLES_PLAN.md`, `docs/plans/features/INDEX.md` (#441 row)
+- `converters/node/src/directive-filter.ts`, `converters/rust/src/federation/directives.rs`, `scripts/validate-composition-drift.js`, `converters/cli/src/scripts/validate-graphql.ts`
+- PRs #480, #482; issues #441, #83, #84. Related: [ADR 0008](/docs/adr/0008-subgraph-supergraph-metadata-naming), [ADR 0011](/docs/adr/0011-dual-engine-converter-parity), [ADR 0012](/docs/adr/0012-build-time-schema-precompilation), [ADR 0024](/docs/adr/0024-meta-schema-dialect-posture).

@@ -1,0 +1,41 @@
+---
+title: "0016: Toolchain Consolidation via mise and prek"
+---
+
+# 0016: Toolchain Consolidation via mise and prek
+
+Date: 2026-12-31
+
+## Status
+
+Accepted (PR #417 introduced the mise-managed release tooling; PR #492 completed the prek/dprint integration).
+
+## Context
+
+Tool versions (node, python, rust, release tooling, formatters, linters) were historically scattered across workflows, `.nvmrc`, `engines` fields, and ad-hoc `cargo install` / `npm install -g` steps, so local environments and CI could drift apart. Release tooling (gitleaks, git-cliff) additionally had to be reproducible.
+
+## Decision
+
+1. **`.mise.toml` is the single source of truth for tool versions.** Languages: node 24 (matching `.nvmrc`, package `engines`, and CI's stable toolchain), python 3.12, rust latest. Release tooling is pinned exactly for reproducibility: git-cliff 2.14.2, gitleaks 8.30.1. Developer tooling (uv, prek, dprint) tracks latest. CI installs subsets via `jdx/mise-action` (SHA-pinned v5.7.1) with `install_args`, so workflows and local environments share one version source (header comment in `.mise.toml`; used in `cut-release.yml`, `release.yml`, and `security-audit.yml`).
+2. **prek pre-commit hooks (`prek.toml`).** Built-in hygiene hooks (trailing whitespace, end-of-file newline, JSON syntax, large-file limit, merge-conflict markers — with lockfile exclusions); gitleaks secret scan via mise; Rust fmt + clippy on pre-commit and cargo test on pre-push; prettier for JS/TS/JSON/YAML/Markdown/CSS (excluding lockfiles and the dprint-owned test-data schemas); dprint for `converters/test-data/x-graphql/**/*.json`; the x-graphql schema validator (`scripts/prek-validate.sh`); eslint plus `tsc --noEmit` for converter sources; jest on pre-push.
+3. **Formatter split by domain.** dprint owns GraphQL SDL and test-data JSON (`dprint.json`: pretty_graphql + json plugins, `includes` for `schema/**/*.graphql` and the test-data directory); prettier owns everything else (the repository gates formatting on `prettier --check`). The dprint prek hook was made functional in PR #492 (json plugin + `includes`), after which test-data JSON formatting is enforced both locally and by the repo prettier/dprint split.
+4. **Linter split.** `oxlint` + `oxfmt` run repo-wide (root `package.json` `lint` / `format:oxfmt` scripts, `--ignore-path=.prettierignore`), alongside `eslint` + `@typescript-eslint` for converter/CLI TypeScript (root `eslint.config.js`). oxlint covers the broad tree for speed; eslint remains where TypeScript type-aware rules and the dashboard's GraphQL rules matter.
+
+## Consequences
+
+### Positive
+
+- One version source for local and CI; release tooling is deterministic and pinned.
+- Hooks catch formatting, lint, type, and secret issues before CI; slow checks (cargo test, jest) are deferred to pre-push.
+- Domain-appropriate formatters avoid prettier fighting with GraphQL/test-data conventions.
+
+### Negative
+
+- Contributors must install mise and run `prek install` (documented in `prek.toml` header) to get the full local experience.
+- Two linter stacks (oxlint + eslint) and two formatters (prettier + dprint) add configuration surface that must stay consistent.
+- "latest"-tracked tools (uv, prek, dprint) can drift between machines until pinned; only release-critical tools are pinned exactly today.
+
+## References
+
+- `.mise.toml`, `prek.toml`, `dprint.json`, `.gitleaks.toml`, root `package.json` (lint/format scripts), `eslint.config.js`
+- PRs #417, #492. Related: [ADR 0015](/docs/adr/0015-supply-chain-release-integrity), [ADR 0017](/docs/adr/0017-pnpm-workspace-topology), [ADR 0022](/docs/adr/0022-ci-capacity-policy).

@@ -8,7 +8,7 @@ Date: 2024-07-29
 
 ## Status
 
-Accepted
+Deprecated — the `boon` crate is not used by any current component; JSON Schema validation is hand-rolled in both engines. See the Current state section below.
 
 ## Context
 
@@ -31,10 +31,20 @@ We will use the `boon` crate for all JSON Schema validation within the Rust conv
 
 - **Multi-Version Compatibility**: `Boon`'s primary strength is its support for multiple JSON Schema drafts. This eliminates the need for us to write complex, version-aware validation logic and ensures broad compatibility for our users.
 - **Performance**: Being a native Rust crate, `boon` offers excellent performance suitable for real-time validation within the WASM environment.
-- **Correctness**: The crate is well-tested and focuses on correctly implementing the JSON Schema specification, incrintake_processng the reliability of our conversion tool.
+- **Correctness**: The crate is well-tested and focuses on correctly implementing the JSON Schema specification, increasing the reliability of our conversion tool.
 - **Simplified Logic**: By offloading the complexity of validation, our core converter logic can focus solely on the transformation from a valid schema to GraphQL SDL.
 
 ### Negative
 
 - **New Dependency**: We are introducing another external dependency into the project, which we will need to manage and keep updated.
 - **API Specificity**: The development team will need to learn the specific API and error-reporting mechanisms of `boon` to integrate it effectively.
+
+## Current state (2026-12-31)
+
+No JSON Schema validation crate appears in `converters/rust/Cargo.toml` — `boon` was not carried forward, and there is no spec-complete validator crate (`jsonschema` and similar) in either engine. Validation today is hand-rolled and engine-local:
+
+- **Rust**: `converters/rust/src/validator.rs` plus the `converters/rust/src/validation/` module (structural JSON Schema checks, x-graphql constraint checks, SDL linting, federation-aware validation) run behind the `validate` converter option.
+- **Node**: `converters/node/src/x-graphql-validator.ts` validates `x-graphql-*` extensions (and `x-rest-binding` payloads — [ADR 0013](/docs/adr/0013-declarative-rest-bindings)), `converters/node/src/validation-lint.ts` flags deprecated/misnamed attributes, and the `validate` option populates conversion diagnostics in `converters/node/src/converter.ts`.
+- **Tooling, not the engines**: `ajv` 8.x performs meta-schema validation outside the converter core — `converters/cli` (`converters/cli/src/scripts/validate-schemas.ts`), the `validate-x-graphql` CLI binary (`converters/node`), dashboard tooling, and repository scripts (`scripts/validate-*.mjs`).
+
+The multi-draft requirement from the original Context is therefore served by ajv at the tooling level and by hand-rolled engine checks, not by a dedicated Rust validation crate. See [ADR 0024](/docs/adr/0024-meta-schema-dialect-posture) for the meta-schema dialect posture and [ADR 0023](/docs/adr/0023-standard-schema-boundary) for the Zod/Standard Schema input boundary.

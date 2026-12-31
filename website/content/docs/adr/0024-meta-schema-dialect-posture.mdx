@@ -1,0 +1,44 @@
+---
+title: "0024: Meta-Schema Dialect Posture, Evidence First"
+---
+
+# 0024: Meta-Schema Dialect Posture, Evidence First
+
+Date: 2026-12-31
+
+## Status
+
+Accepted (evidence-first policy); blanket meta-schema tightening is Deferred pending owner sign-off on v2.0 strictness (issues #120, #121).
+
+## Context
+
+Issue #120 (improvements based on the Sourcemeta custom meta-schemas blog) and issue #121 (review/emulate/interoperate with Viaduct directives) propose tightening how `x-graphql-*` extensions are validated. The repository's meta-schema, `schema/x-graphql-extensions.schema.json`, is a flat draft 2020-12 document: per-extension `patternProperties` with a top-level `unevaluatedProperties: false`. Two structural facts limit what tightening can achieve today (scope row in `docs/plans/features/INDEX.md`, `meta-schema-dialect` row):
+
+1. A flat top-level pattern schema does not close **nested dialects** — `x-graphql-*` keys inside user-schema subtrees (`items`, `properties`, `definitions`, ...) are not covered by top-level patterns.
+2. The runtime engines read **20 or more additional keywords** that the meta-schema does not model, so "meta-schema valid" and "runtime accepted" are not yet the same contract.
+
+## Decision
+
+1. **Evidence-first verification only.** Before any meta-schema change, enumerate what the runtime actually reads — keyword by keyword, from `converters/node/src/x-graphql-validator.ts`, `converters/node/src/converter.ts`, and their Rust twins — and what real schemas use (`converters/test-data/`). Claims about validation coverage must trace to that evidence.
+2. **Do not claim nested-dialect closure.** The flat meta-schema does not close nested dialects and is missing the runtime-read keywords above; tightening `unevaluatedProperties` semantics without modeling those keywords would either reject valid schemas or silently pass invalid ones.
+3. **Blanket tightening requires owner sign-off on v2.0 strictness.** A breaking strictness change is a v2.0 decision, not a drive-by fix. Until the owner decision lands, validation additions follow the PR #478 pattern: register the meta-schema before validating against it, and add per-key definitions as features land (for example `^x-graphql-operations$` and the `x-rest-binding` definition were added for [ADR 0013](/docs/adr/0013-declarative-rest-bindings)).
+4. **Known drift to fix when the owner decision lands**: the meta-schema description still claims "full Apollo Federation v2.9 support" although both engines now emit v2.15 ([ADR 0019](/docs/adr/0019-federation-v2-15-direction)).
+
+## Consequences
+
+### Positive
+
+- No breaking validation changes without evidence plus owner sign-off; the v2.0 strictness question is handled as a versioned decision.
+- The meta-schema grows feature-by-feature in lockstep with runtime support; the PR #478 precedent shows the safe addition path.
+- The evidence requirement doubles as documentation of what the engines actually honor.
+
+### Negative
+
+- The meta-schema remains knowingly incomplete: 20-plus runtime-read keywords unmodeled, nested dialects unclosed, and the v2.9 description stale.
+- Contributors with tightening intentions must route through an evidence report first, which slows obvious-looking fixes.
+- Strictness parity between "meta-schema valid" and "runtime accepted" is not guaranteed until the dialect work lands.
+
+## References
+
+- `schema/x-graphql-extensions.schema.json`, `converters/node/src/x-graphql-validator.ts`, `docs/plans/features/INDEX.md`
+- Issues #120, #121; PR #478 (registration precedent). Related: [ADR 0003](/docs/adr/0003-use-boon-for-json-schema-validation), [ADR 0007](/docs/adr/0007-canonical-inline-vs-json-and-config), [ADR 0013](/docs/adr/0013-declarative-rest-bindings), [ADR 0019](/docs/adr/0019-federation-v2-15-direction).

@@ -1,0 +1,53 @@
+---
+title: "0011: Dual-Engine Converter with Byte-Identical Parity"
+---
+
+# 0011: Dual-Engine Converter with Byte-Identical Parity
+
+Date: 2026-12-31
+
+## Status
+
+Accepted — supersedes [ADR 0006](/docs/adr/0006-no-js-ts-converter) ("Do Not Support a JavaScript/TypeScript Converter", 2024-07-29).
+
+## Context
+
+[ADR 0006](/docs/adr/0006-no-js-ts-converter) committed the project to a single Rust/WASM implementation of the conversion logic, citing performance and a single source of truth. Project reality diverged: a Node/TypeScript converter (`converters/node`, published as `@json-schema-x-graphql/core`; CLI companion `converters/cli`, package `@json-schema-x-graphql/cli`) became a first-class engine. It is a root pnpm workspace member, is consumed by `examples/mesh-gateway`, `frontend/subgraph-composer`, and repository scripts (parity, round-trip, benchmarks, integration tests), and it predates the current dashboard: the salvaged schema-authoring demo (`frontend/subgraph-composer/src/salvaged/schema-authoring/`) already shipped swappable Rust-WASM / Node.js converters with automatic fallback.
+
+Two engines create an obvious risk: output drift. The project had machinery to prevent it — a fixture corpus (`converters/test-data/`, 36 files at the time of writing), deterministic engines (`compareCodeUnits` ordering), and a parity test harness — but no recorded decision making the engines co-equal and parity-enforced.
+
+## Decision
+
+Maintain two converter engines with one canonical behavior, enforced by a byte-identical output parity contract:
+
+1. **Engines.** Rust (`converters/rust`, crate `json-schema-x-graphql`): native library, `jxql` CLI (`cli` feature), and a WASM bundle for the browser. Node/TypeScript (`converters/node` = `@json-schema-x-graphql/core`, `converters/cli` = `@json-schema-x-graphql/cli`).
+2. **Parity contract.** For the fixture corpus in `converters/test-data/`, both engines must produce byte-identical output. CI enforces this in `.github/workflows/comprehensive-tests.yml`:
+   - "Rust-Node Parity Tests" (`parity-tests`): builds both engines and runs `scripts/test-parity.sh` / `converters/node/src/parity.test.ts` (root script `test:parity`).
+   - "3-Cycle Round-Trip Validation" (`round-trip-tests`): `scripts/roundtrip-ci.mjs` (root script `test:roundtrip:ci`) — three JSON Schema → SDL → JSON Schema cycles must converge.
+3. **One canonical semantics.** Shared rules are documented once ([ADR 0007](/docs/adr/0007-canonical-inline-vs-json-and-config)) and implemented with identical defaults in both engines: `converters/rust/src/types.rs` (`description_block_threshold: 80`, `emit_empty_types: false`, `inline_object_threshold: 3`, `ref_naming: basename`) and `converters/node/src/converter.ts` (same defaults via `?? 80` / `?? false` / `?? 3`).
+4. **Twin-implementation discipline.** Source comments cross-reference the twin (e.g. `converters/node/src/converter.ts` cites `converters/rust/src/json_to_graphql.rs` "byte-for-byte"; the Rust engine documents mirroring in `converters/rust/src/lib.rs`). Behavior changes land in both engines in the same effort — PR #482 kept the "Rust twin in parity" for Federation v2.15, and PRs #413 and #428 fixed block-description and argument-type parity respectively.
+5. **Both engines ship in every release.** GitHub Release artifacts bundle the native `jxql` binaries (gnu/musl), the WASM bundle, and the Node CLI bundles alongside SBOMs and attestations (see [ADR 0015](/docs/adr/0015-supply-chain-release-integrity)).
+
+Supersession note: ADR 0006's "Simplified Core Logic" consequence (avoid maintaining two implementations to prevent divergence bugs) is deliberately reversed. The parity contract, fixture corpus, and CI jobs are the mechanism that now guarantees a single source of truth: canonical behavior is defined once and enforced byte-for-byte across two implementations. The historical record in ADR 0006 is kept intact.
+
+## Consequences
+
+### Positive
+
+- **Ecosystem reach**: npm consumers get the Node engine; browsers get Rust/WASM; CI gets mutual cross-validation.
+- **Parity fixtures turn semantic disagreements into explicit, reviewable decisions** (the ADR 0007 workflow) instead of silent drift between engines.
+- **Round-trip convergence** catches regressions in either conversion direction, not just forward conversion.
+- The WASM/browser performance story of [ADR 0005](/docs/adr/0005-use-react-rust-wasm-stack) is preserved.
+
+### Negative
+
+- **Double implementation cost**: every behavior change must be implemented, tested, and fixture-locked twice.
+- **Parity job runtime**: the parity CI job builds both toolchains (including a Rust release build) per run.
+- **Residual drift risk** in corners of behavior the fixture corpus does not cover; mitigated by round-trip tests and review, but not eliminated.
+
+## References
+
+- `.github/workflows/comprehensive-tests.yml` (`parity-tests`, `round-trip-tests` jobs)
+- `scripts/test-parity.sh`, `converters/node/src/parity.test.ts`, `converters/node/src/roundtrip.test.ts`, `scripts/roundtrip-ci.mjs`
+- `converters/rust/src/types.rs`, `converters/node/src/converter.ts` (canonical defaults), `converters/node/package.json`
+- Supersedes: [ADR 0006](/docs/adr/0006-no-js-ts-converter). Related: [ADR 0001](/docs/adr/0001-use-async-graphql-for-parsing), [ADR 0005](/docs/adr/0005-use-react-rust-wasm-stack), [ADR 0007](/docs/adr/0007-canonical-inline-vs-json-and-config), [ADR 0012](/docs/adr/0012-build-time-schema-precompilation), [ADR 0019](/docs/adr/0019-federation-v2-15-direction), [ADR 0020](/docs/adr/0020-simd-json-stance).

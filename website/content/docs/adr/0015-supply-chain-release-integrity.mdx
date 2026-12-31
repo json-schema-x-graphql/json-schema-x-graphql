@@ -1,0 +1,48 @@
+---
+title: "0015: Supply-Chain Release Integrity"
+---
+
+# 0015: Supply-Chain Release Integrity
+
+Date: 2026-12-31
+
+## Status
+
+Accepted — with one caveat recorded in Context: npm/crates.io publication remains blocked (issue #419), so GitHub Release artifacts are the authoritative publication baseline.
+
+## Context
+
+The release pipeline (PR #417; `.github/workflows/cut-release.yml` + `.github/workflows/release.yml`) cuts a minor release on every merge to main. However, registry publication has never succeeded: npm returns E404 for `@json-schema-x-graphql/core` and `@json-schema-x-graphql/cli` (the scope was never configured on the account; the packages have never been published), and crates.io rejects publishing without a verified email address. Both are account-side configuration, tracked as open issue #419 (clean-baseline follow-up work in #472, on branch `feat/release-clean-baseline`). Early release notes silently assumed publication succeeded; that was corrected in PR #459 ("make release notes truthful").
+
+## Decision
+
+Treat GitHub Release artifacts as the authoritative publication baseline until registry publication is unblocked:
+
+1. **Cut Release (every push to main).** Full-history gitleaks secret scan as a hard gate; next version computed from the latest `v*` tag (minor bump by policy); version files synced and `CHANGELOG.md` regenerated with git-cliff (both pinned exactly in `.mise.toml`: gitleaks 8.30.1, git-cliff 2.14.2 — see [ADR 0016](/docs/adr/0016-mise-prek-toolchain)); the tag carries the release commit when branch protection blocks the bump push; `[skip release]` / `[skip ci]` escape hatches; manual major/patch releases via `workflow_dispatch`.
+2. **Release and Publish.** Quality gate, then build: `jxql` release binaries (gnu; musl optional), optional WASM bundle, Node CLI bundles. Then integrity artifacts:
+   - **SHA-256 manifest**: `SHA256SUMS.txt` over all binary artifacts, generated in both the build and release jobs.
+   - **SBOMs**: CycloneDX for the Rust crate (`cargo-cyclonedx`, JSON + XML) and CycloneDX + SPDX for the Node workspaces (`cdxgen`, pnpm-lock aware); the release job fails if fewer than 6 SBOM files are produced.
+   - **SLSA-style build provenance**: `actions/attest-build-provenance` (SHA-pinned v4.2.2) with `id-token` and `attestations: write` permissions; attestation bundles (`*.intoto.jsonl`) ship as release assets, and release notes include `gh attestation verify` instructions.
+   - **Truthful release notes**: the notes job waits for the publish attempts, then verifies registry availability with direct registry queries (registry.npmjs.org and the crates.io API) and states confirmed/unconfirmed per package instead of assuming success; notes explicitly state that binary artifacts attach to the GitHub Release regardless of registry status.
+3. **Publish jobs stay `continue-on-error`** so registry failures never block the GitHub Release. `SECURITY.md` documents the consumer-side verification flow (`sha256sum -c SHA256SUMS.txt`, `gh attestation verify`).
+4. **Layered secret scanning**: gitleaks in pre-commit (prek via mise, `prek.toml`), in Cut Release (full history, hard gate), and in the Security Audit workflow (`.github/workflows/security-audit.yml`), configured by `.gitleaks.toml`.
+
+## Consequences
+
+### Positive
+
+- Consumers get verifiable, attested artifacts today, independent of registry account state.
+- Changelogs and versions are deterministic (pinned git-cliff; single version source in `.mise.toml`).
+- The registry blocker is visible in every release instead of hidden behind `continue-on-error`.
+
+### Negative
+
+- npm/crates.io consumers remain blocked until the account-side configuration is fixed (#419); `RELEASE_QUICK_REF.md` and `PUBLISHING.md` describe the intended end state and must be read alongside the issue.
+- The release pipeline carries heavy tooling (SBOM generators, attestation, gitleaks, git-cliff) that must stay green — flaky CDN downloads required a retry fix (PR #423).
+- Release notes quality depends on the notes job's registry probes; probe failures degrade to "not confirmed" messaging rather than hard failures.
+
+## References
+
+- `.github/workflows/cut-release.yml`, `.github/workflows/release.yml`, `SECURITY.md`, `RELEASE_QUICK_REF.md`, `PUBLISHING.md`
+- `.mise.toml`, `cliff.toml`, `.gitleaks.toml`, `prek.toml`
+- Issues #419, #472; PRs #417, #459, #423, #471. Related: [ADR 0014](/docs/adr/0014-dependency-audit-floors), [ADR 0016](/docs/adr/0016-mise-prek-toolchain), [ADR 0011](/docs/adr/0011-dual-engine-converter-parity) (both engines ship in every release).

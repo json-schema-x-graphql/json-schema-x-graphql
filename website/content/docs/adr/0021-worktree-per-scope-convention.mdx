@@ -1,0 +1,46 @@
+---
+title: "0021: Worktree-per-Scope Multi-Agent Convention"
+---
+
+# 0021: Worktree-per-Scope Multi-Agent Convention
+
+Date: 2026-12-31
+
+## Status
+
+Accepted (PR #474; codified in `docs/plans/features/INDEX.md`).
+
+## Context
+
+Feature work is executed by multiple agents and humans in parallel. Shared-branch development caused plan-file conflicts and overlapping edits — notably in `examples/mesh-gateway`, which several gateway features touch (`gateway.js`, package manifests). The project needed a convention that lets scopes proceed independently without stepping on each other.
+
+## Decision
+
+One scope = one branch + one worktree + one plan document (PR #474; `docs/plans/features/INDEX.md`):
+
+1. **Isolation.** Each feature owns one branch (`feat/<slug>`), one worktree (`.worktrees/<slug>`, locally excluded via `.git/info/exclude` — no tracked ignore changes), and one plan document at `docs/plans/features/<slug>.md` **on that branch**. Plan documents are not on `main`, so branches develop independently without plan-file conflicts. Any worktree can be recreated with `git worktree add .worktrees/<slug> feat/<slug>`.
+2. **Plan first.** Commit the plan before implementation; code changes stay on the feature branch.
+3. **Owner gates.** Do not push branches or open pull requests until the plan's owner decision (where required) and acceptance criteria are approved.
+4. **Write boundaries.** Agents never write outside their assigned worktree or the shared plan path `docs/plans/features/<slug>.md`.
+5. **Authoritative scope map.** The INDEX.md inventory is the map of record: each row carries issues, branch, key decision/current status, plus a dependency order — foundation gates (release baseline, meta-schema evidence) first; then the gateway spine (#173 precompile → #174 REST bindings → #175 OpenAPI → #177 hot reload → #176 gRPC spike); then independent converter/tooling slices.
+
+Several decisions recorded elsewhere in this ADR set originate in this convention's scope rows: #43 (simd-json, [ADR 0020](/docs/adr/0020-simd-json-stance)), #41/#44 (Standard Schema, [ADR 0023](/docs/adr/0023-standard-schema-boundary)), #120/#121 (meta-schema dialect, [ADR 0024](/docs/adr/0024-meta-schema-dialect-posture)), #441 (federation-composition-rs, [ADR 0019](/docs/adr/0019-federation-v2-15-direction)), #404 (TypeScript 7, [ADR 0018](/docs/adr/0018-deliberate-version-pins)).
+
+## Consequences
+
+### Positive
+
+- Parallel work proceeds without merge conflicts on plan documents; every scope has a machine-readable status and owner-gate state.
+- New agents (human or AI) can reconstruct any work from the inventory plus the branch; plan-before-implementation forces scope contracts to be written down.
+- Shared-directory collisions are avoided by sequencing (the gateway spine order) rather than by coordination overhead.
+
+### Negative
+
+- Plan documents are not on `main` until merge; readers of main must consult INDEX.md or the feature branches.
+- The inventory is manual and must be kept current — it is the citation source for several ADRs, so staleness propagates.
+- Worktree sprawl accumulates locally (mitigated by the `.git/info/exclude` entry and documented recreation/cleanup commands).
+
+## References
+
+- `docs/plans/features/INDEX.md`, `docs/plans/features/gateway-precompile.md`, `docs/plans/features/gateway-rest-bindings.md`
+- PR #474. Related: [ADR 0012](/docs/adr/0012-build-time-schema-precompilation), [ADR 0013](/docs/adr/0013-declarative-rest-bindings), [ADR 0018](/docs/adr/0018-deliberate-version-pins), [ADR 0019](/docs/adr/0019-federation-v2-15-direction), [ADR 0020](/docs/adr/0020-simd-json-stance), [ADR 0022](/docs/adr/0022-ci-capacity-policy), [ADR 0023](/docs/adr/0023-standard-schema-boundary), [ADR 0024](/docs/adr/0024-meta-schema-dialect-posture).

@@ -41,3 +41,12 @@ The application will be built using a hybrid technology stack:
 - **Build Complexity**: The toolchain is more complex than a pure JavaScript stack. It requires managing the Rust compiler (`rustc`), the WASM packager (`wasm-pack`), and the JavaScript bundler (`webpack` or similar) to work in concert.
 - **Debugging Challenges**: Debugging across the JavaScript/WASM boundary can be difficult. While tooling is improving, it is not yet as mature as debugging pure JavaScript applications.
 - **Increased Initial Bundle Size**: The WASM binary must be downloaded by the client, which increases the application's initial payload size and can affect the initial page load time.
+
+## Current state (2026-12-31)
+
+The stack survives, with two corrections and one addition:
+
+- **React front ends remain**: the dashboard is Next.js 16 / React 19 (`frontend/dashboard`), and `frontend/subgraph-composer` is a React + Vite app.
+- **Rust to WASM remains a build target**: `scripts/build-wasm.sh` still builds the converter for the browser, and `.github/workflows/release.yml` still produces a WASM bundle alongside the native binaries.
+- **"State management (with `loro`)" no longer holds**: Loro was removed with the demo-era apps — see [ADR 0002](/docs/adr/0002-use-loro-for-state-management) (deprecated). Current front ends use Zustand / plain React state.
+- **Rust is no longer the sole engine**: the Node/TypeScript converter (`converters/node`, `@json-schema-x-graphql/core`) is a first-class parity-locked engine — see [ADR 0011](/docs/adr/0011-dual-engine-converter-parity), which supersedes [ADR 0006](/docs/adr/0006-no-js-ts-converter). The "Code Portability" consequence is realized by the `jxql` CLI (`converters/rust/src/bin/jxql.rs`, `cli` feature) and the Node packages.

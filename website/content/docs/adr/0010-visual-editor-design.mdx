@@ -125,3 +125,13 @@ Replace verbose text directives with interactive visual badges:
 - React Flow: https://reactflow.dev/
 - Mermaid ER docs: https://mermaid.js.org/syntax/entityRelationshipDiagram.html
 - graphql-voyager: https://github.com/APIs-guru/graphql-voyager
+
+## Current state (2026-12-31)
+
+Both visualization phases are implemented in `frontend/subgraph-composer`:
+
+- **Phase 1 (graphql-voyager)** — `src/components/VoyagerPanel.jsx` with `graphql-voyager ^2.1.0` (dependency in `frontend/subgraph-composer/package.json`); the demo-era integration pattern is preserved in `website/content/docs/internals/visual-sdl-editor.mdx`, and a GraphQL Voyager page lives under `website/content/docs/internals/`.
+- **Phase 2 (custom ER diagram)** — implemented rather than "Pending": `src/components/ERDiagramPanel.jsx` and `ERDiagramNode.jsx` on `@xyflow/react ^13.1.0`, with `src/lib/erDiagramParser.js` and `mermaid 12.3.0` pinned for `erDiagram` output (the pin is deliberate — [ADR 0018](/docs/adr/0018-deliberate-version-pins)).
+- The design system described above (domain boundaries, directive badges, edge semantics) lives in `frontend/subgraph-composer/src/DESIGN_SYSTEM.md`.
+
+Related history: the salvaged demo-era code — including the `loro-monaco` collaborative editor ([ADR 0002](/docs/adr/0002-use-loro-for-state-management), deprecated) and the original graphql-editor integration ([ADR 0004](/docs/adr/0004-use-graphql-editor-for-visualization)) — is preserved under `frontend/subgraph-composer/src/salvaged/`. The `x-graphql-federation` metadata this ADR relies on remains the carrier of subgraph/domain information; federation directive output now targets v2.15 ([ADR 0019](/docs/adr/0019-federation-v2-15-direction)).

@@ -157,3 +157,11 @@ The custom SDL linter checks:
 2. ⏳ **Pending**: GraphQL-ESLint package installation and configuration
 3. ⏳ **Future**: Integration into CI/CD pipeline
 4. ⏳ **Future**: Custom ESLint rules for x-graphql-\* metadata
+
+## Current state (2026-12-31)
+
+- **Phase 1 (custom linter) — still in place**: `lintSDL()` and `validateSubgraphNaming()` live in `frontend/subgraph-composer/src/lib/federation-validator.js`, covered by `__tests__/federation-validator.test.js`.
+- **Phase 2 (GraphQL-ESLint) — partially realized**: `@graphql-eslint/eslint-plugin` (^5.0.0) is installed as a dashboard devDependency and wired into `frontend/dashboard/eslint.config.cjs`, with a graceful "GraphQL linting disabled" fallback when the plugin is missing. It is not part of the root lint configuration: root `eslint.config.js` lints converter/CLI TypeScript with `@typescript-eslint`, and repo-wide linting runs through `oxlint` ([ADR 0016](/docs/adr/0016-mise-prek-toolchain)).
+- **Phase 3 (custom ESLint rules for x-graphql-\*) — still pending**: x-graphql extension validation continues to be served by the hand-rolled validators ([ADR 0003](/docs/adr/0003-use-boon-for-json-schema-validation) Current state), and `x-rest-binding` payloads by `validateRestBinding()` ([ADR 0013](/docs/adr/0013-declarative-rest-bindings)).
+
+The Adoption Path checklist above therefore reads: step 1 done; step 2 done for the dashboard only; steps 3-4 not started.

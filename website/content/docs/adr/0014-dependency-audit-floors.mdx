@@ -1,0 +1,45 @@
+---
+title: "0014: Dependency Audit Floors and Production-Only CI Audit"
+---
+
+# 0014: Dependency Audit Floors and Production-Only CI Audit
+
+Date: 2026-12-31
+
+## Status
+
+Accepted (policy formalized in SECURITY.md, PR #471; floors raised through PRs #489, #490, #491 and earlier remediation waves).
+
+## Context
+
+The repository maintains lockfiles across many pnpm workspaces (root, dashboard, mockforge, three vendored graphql-editor copies — see [ADR 0017](/docs/adr/0017-pnpm-workspace-topology)) plus a Rust workspace. Repeated advisory waves (minimatch/glob, ws, axios, tar, js-yaml, semver, postcss, and others) required raising dependency floors quickly without destabilizing each workspace's declared ranges, and the audit gate had to distinguish production advisories (must fix) from dev-tree noise (report). Earlier foundations: issue #265 (audit follow-up tracking), PRs #273, #283 (in-tree braces patch), #347, #386.
+
+## Decision
+
+1. **Range-qualified override floors.** Security floors are expressed as paired pnpm overrides that constrain only the vulnerable range — e.g. `minimatch: ^11.0.25` plus `minimatch@<11.0.25: ^11.0.25`, and `ws: 8.23.4` plus `ws@<8.23.4: 8.23.4` (root `pnpm-workspace.yaml`). The policy is "no blanket major drag": packages that already declare a newer range keep it — `next` is intentionally not overridden in the dashboard because it declares `^16.5.3`, newer than the root floor (comment in `frontend/dashboard/pnpm-workspace.yaml`).
+2. **Per-workspace synchronization.** The dashboard is a standalone workspace, so it carries its own override list, kept in sync with the root (`frontend/dashboard/pnpm-workspace.yaml` header comment).
+3. **Production-only CI audit gate.** `.github/workflows/security-audit.yml` runs `scripts/audit-pnpm-workspaces.mjs` (`pnpm audit --prod --json` against registry.npmjs.org) over the lockfiles maintained in this repository — root `.`, `frontend/dashboard`, `servers/mockforge` — and requires them free of unapproved production advisories. `external/visual-json` (pinned, read-only upstream submodule) is reported separately with `continue-on-error` because it cannot be remediated from this repository.
+4. **Justified allowlist.** Advisories without an upstream fix are allowlisted in the audit script, each with a justification tracked in issue #265: `braces` GHSA-vfj7-8cjw-p6xm (in-tree patched; the GHSA lists a fix in 3.0.4 but npm's latest is 3.0.3), `sprintf-js` GHSA-hp3w-g68c-fv3c (no patched npm release published), `katex` GHSA-238p-pmpm-9mq7 (the fix is a major bump that breaks the mermaid 11.x peer requirement; pinned in #265 — interacts with [ADR 0018](/docs/adr/0018-deliberate-version-pins)).
+5. **In-tree patched dependencies.** `patchedDependencies` carries `braces@3.0.3` (root and dashboard workspaces) and `nextra-theme-docs@4.6.1` (root), with patch files under `patches/` (an unreferenced `gray-matter@4.0.3` patch file also sits there).
+6. **Narrow minimum-release-age exclusions.** `minimumReleaseAgeExclude` entries (`http-cache-semantics@4.3.0`, `https-proxy-agent@5.0.2`) carry security rationale comments (backports published alongside advisory close-outs).
+7. **Rust side.** The same workflow runs `cargo audit` (deny warnings/unmaintained/unsound/yanked) and `cargo-deny` (advisories + licenses) against the root `Cargo.lock`.
+
+## Consequences
+
+### Positive
+
+- Advisories get fixed quickly at the least disruptive version; dev-tree churn cannot block releases.
+- Every allowlist entry is auditable and tied to a tracking issue; submodule advisories stay visible without blocking the gate.
+- One audit script defines the policy for all JS workspaces, keeping behavior identical across root/dashboard/mockforge.
+
+### Negative
+
+- Override lists must be maintained in sync across root and dashboard workspaces (manual sync, comment-enforced).
+- Floor raising is reactive (Dependabot or manual PRs) rather than proactive.
+- Allowlisted advisories need periodic re-review (the katex entry is coupled to the mermaid pin strategy).
+
+## References
+
+- `pnpm-workspace.yaml`, `frontend/dashboard/pnpm-workspace.yaml`, `scripts/audit-pnpm-workspaces.mjs`
+- `.github/workflows/security-audit.yml`, `SECURITY.md`, `patches/`
+- Issues #265, #360; PRs #471, #489, #490, #491, #283, #347, #386. Related: [ADR 0015](/docs/adr/0015-supply-chain-release-integrity), [ADR 0017](/docs/adr/0017-pnpm-workspace-topology), [ADR 0018](/docs/adr/0018-deliberate-version-pins).

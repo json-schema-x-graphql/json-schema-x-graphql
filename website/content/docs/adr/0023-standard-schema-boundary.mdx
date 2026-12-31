@@ -1,0 +1,41 @@
+---
+title: "0023: Standard Schema Boundary, Zod-Only Conversion"
+---
+
+# 0023: Standard Schema Boundary, Zod-Only Conversion
+
+Date: 2026-12-31
+
+## Status
+
+Accepted — the Zod-only boundary is implemented and documented; the non-Zod `StandardJSONSchemaV1` slice is deferred (issues #41, #44).
+
+## Context
+
+Issue #41 (review Zod schema from JSON Schema) and issue #44 (incorporate Standard Schema) asked how Zod and Standard-Schema inputs should reach the converter. `converters/node` already depends on `zod ^4.6.7`, `zod-to-json-schema ^3.25.2`, and `@standard-schema/spec ^1.1.0`. The scope analysis (`docs/plans/features/INDEX.md`, `standard-schema-validation` row) established the key constraint: `StandardSchemaV1.validate` exposes no AST, so a validate-only Standard Schema cannot be introspected into SDL; but `StandardJSONSchemaV1` in the installed `@standard-schema/spec@1.1.0` does expose JSON Schema and could support a separate non-Zod slice.
+
+## Decision
+
+1. **The public boundary is Zod-only** (`converters/node/src/standard-schema.ts`): `convertStandardSchemaToGraphQL()` accepts a Zod schema (detected via `.parse()` plus `_def`) or any `StandardSchemaV1` object (detected via the `~standard` property), but only when `~standard.vendor` is `zod`. Anything else throws an explicit error directing the caller to convert to JSON Schema first and use `jsonSchemaToGraphQL()` directly — the boundary is documented in the error message itself, not just in prose.
+2. **Bridging goes through `zod-to-json-schema`** targeting Draft-07 (`jsonSchema7`, "the most widely compatible with our converter's handling"), then the existing converter pipeline. A `$schema` draft declaration is set when missing so downstream validators can identify the draft.
+3. **The non-Zod slice is deferred, not rejected**: `StandardJSONSchemaV1`-based support for other vendors (Valibot, ArkType, etc.) remains a possible future addition, gated on the same converter core — the analysis is recorded so the next implementer starts from evidence.
+4. **The converter core stays JSON-Schema-centric**: the Standard Schema path is an adapter on top, so both engines' parity contract ([ADR 0011](/docs/adr/0011-dual-engine-converter-parity)) is unaffected.
+
+## Consequences
+
+### Positive
+
+- Users get one-call Zod → SDL conversion with actionable errors for unsupported inputs.
+- The adapter pattern keeps the boundary testable and the core untouched; the decision is small, reversible, and evidence-based.
+- The path for future non-Zod vendors is pre-analyzed (`StandardJSONSchemaV1`), avoiding a second exploration later.
+
+### Negative
+
+- Non-Zod Standard Schema vendors are rejected at the boundary until the deferred slice lands.
+- Zod detection heuristics (`.parse()` / `_def`) couple to Zod internals and can drift across Zod majors.
+- The Draft-07 bridge may not preserve newer Zod features; that is a documented limitation of the bridge, not of the converter.
+
+## References
+
+- `converters/node/src/standard-schema.ts`, `converters/node/package.json`, `docs/plans/features/INDEX.md`
+- Issues #41, #44. Related: [ADR 0003](/docs/adr/0003-use-boon-for-json-schema-validation) (validation posture), [ADR 0011](/docs/adr/0011-dual-engine-converter-parity).

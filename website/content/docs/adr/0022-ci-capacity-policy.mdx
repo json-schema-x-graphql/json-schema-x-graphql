@@ -1,0 +1,44 @@
+---
+title: "0022: CI Capacity Policy, Essential Checks Plus Caching"
+---
+
+# 0022: CI Capacity Policy, Essential Checks Plus Caching
+
+Date: 2026-12-31
+
+## Status
+
+Accepted (PR #479, per maintainer direction).
+
+## Context
+
+The workflow suite had accumulated jobs that consumed capacity without gating anything: non-gating coverage/summary jobs, a CodeQL analysis running with `upload: false` and `continue-on-error` (SARIF nobody consumed), `dependency-review` and `pnpm outdated` steps that could never block, a docs workflow duplicating the pages deploy, and missing caches on several jobs (PR #479).
+
+## Decision
+
+Minimize workflow capacity to essential checks, made efficient:
+
+1. **Remove low-value jobs and steps**: duplicate `docs.yml` (the `deploy-pages.yml` docs build already covers it; its typecheck step was vacuous — no TypeScript sources in `website`); non-gating `rust-coverage`, `node-coverage`, `test-summary`, `security-summary` jobs; the CodeQL analysis (no uploads, non-blocking); `dependency-review` + `pnpm outdated` steps (`continue-on-error`/`|| true`, never blocked); the round-trip artifact upload (unconsumed); `needs:` serialization between independent converter builds; single-element node matrices; redundant `cargo install` invocations; and the rust **beta** matrix leg (not a release target).
+2. **Keep the essential gates**: gitleaks (PR + release), cargo-audit/cargo-deny plus the pnpm production audit ([ADR 0014](/docs/adr/0014-dependency-audit-floors)), the tag-driven cut-release/release pipelines ([ADR 0015](/docs/adr/0015-supply-chain-release-integrity)), deploy-pages (with its `pages` concurrency group), the composition-pipeline integrity/dashboard/editor gates, and the core rust/node/round-trip/parity tests ([ADR 0011](/docs/adr/0011-dual-engine-converter-parity)).
+3. **Efficiency conventions**: actions stay SHA-pinned; pnpm-store and cargo registry/git/build caches added to workflows that lacked them; `concurrency` with `cancel-in-progress: true` on non-deploy workflows (superseded PR runs are cancelled; push runs on main/develop are serialized per ref and keep the latest result — see the comment block in `.github/workflows/comprehensive-tests.yml`); a single workspace install in `release.yml`.
+
+Accepted trade-off (documented in PR #479's follow-ups): concurrency cancels superseded runs on `main` pushes too; if main run history must always complete, switch to `cancel-in-progress: ${{ github.event_name == 'pull_request' }}`.
+
+## Consequences
+
+### Positive
+
+- Faster, cheaper CI where every remaining job gates something real.
+- Caching plus concurrency removal of redundant work measurably cuts per-PR cost.
+- The removal list is recorded with reasons, so reintroducing a job requires a new decision rather than drift.
+
+### Negative
+
+- Coverage signal is gone; the Codecov badge and `codecov.yml` are now stale (flagged as a follow-up in #479: remove the badge/config or restore an upload job).
+- Branch protection rules may still name removed jobs (`Rust Coverage`, `Node.js Coverage`, `Test Summary`, `Security Audit Summary`, `CodeQL Security Analysis`, `Build Docs Site`) — flagged for update in the same PR.
+- CodeQL disappears until an owner decides to restore it with uploads enabled.
+
+## References
+
+- `.github/workflows/comprehensive-tests.yml` (concurrency block), `.github/workflows/security-audit.yml`, `codecov.yml` (stale, flagged)
+- PR #479. Related: [ADR 0011](/docs/adr/0011-dual-engine-converter-parity), [ADR 0014](/docs/adr/0014-dependency-audit-floors), [ADR 0015](/docs/adr/0015-supply-chain-release-integrity), [ADR 0016](/docs/adr/0016-mise-prek-toolchain).

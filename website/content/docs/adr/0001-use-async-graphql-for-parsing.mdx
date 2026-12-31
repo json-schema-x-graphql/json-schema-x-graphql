@@ -51,3 +51,7 @@ While `apollo-parser` was the incumbent parser, the decision was made to switch 
 ### Summary
 
 The adoption of `async-graphql` provides a clear path forward for implementing robust Apollo Federation support, which is a mandatory feature. The performance cost is minimal and an acceptable trade-off.
+
+## Current state (2026-12-31)
+
+Still accurate. `async-graphql-parser` and `async-graphql-value` 7.0.5 remain the Rust converter's GraphQL parsing stack (`converters/rust/Cargo.toml`), used by `converters/rust/src/graphql_to_json.rs` and `converters/rust/src/graphql_ast_json.rs`; the full `async-graphql` crate remains an optional dependency behind the `graphql-server` feature. No other GraphQL parsing library appears in the Rust dependency set. The Node engine parses with the `graphql` package instead, and the two engines' outputs are held identical by the parity contract ([ADR 0011](/docs/adr/0011-dual-engine-converter-parity)).
