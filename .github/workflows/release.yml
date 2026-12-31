@@ -96,8 +96,8 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-pnpm-store-
 
-      - name: Install root dependencies
-        run: pnpm -w install --frozen-lockfile
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
 
       - name: Rust - Check formatting
         working-directory: converters/rust
