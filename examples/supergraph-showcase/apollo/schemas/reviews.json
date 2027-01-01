@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Reviews Service Schema",
-  "description": "Reviews subgraph of the Apollo federation supergraph showcase. Defines the Review entity and a non-resolvable Product stub (@key with resolvable: false, expressed via the object form of x-graphql-federation-keys per FEDERATION_EXAMPLES_PLAN.md Pattern 3). Converted with options { federationVersion: \"V2\", includeFederationDirectives: true, includeOperationalTypes: true } (see README.md).",
+  "description": "Reviews subgraph of the Apollo federation supergraph showcase. Defines the Review entity and a non-resolvable Product stub (@key with resolvable: false, expressed via the object form of x-graphql-federation-keys per FEDERATION_EXAMPLES_PLAN.md Pattern 3). Converted with explicit options { federationVersion: \"V2\", includeFederationDirectives: true, includeOperationalTypes: true, excludeTypes: [], excludeTypeSuffixes: [] } — the last two disable the converter's silent default type drops (#495); see README.md.",
   "type": "object",
   "definitions": {
     "Review": {

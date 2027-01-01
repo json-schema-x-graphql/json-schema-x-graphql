@@ -185,7 +185,7 @@ for (const name of ["products", "inventory", "shipping", "reviews"]) {
   const jsonSchema = JSON.parse(readFileSync(`${ROOT}/schemas/${name}.json`, "utf8"));
   const result = await converter.convert({
     jsonSchema,
-    options: { federationVersion: "V2", includeFederationDirectives: true, includeOperationalTypes: true },
+    options: { federationVersion: "V2", includeFederationDirectives: true, includeOperationalTypes: true, excludeTypes: [], excludeTypeSuffixes: [] },
   });
   if (!result.success) throw new Error(`convert failed: ${name} ${JSON.stringify(result.diagnostics)}`);
   writeFileSync(`${ROOT}/generated/${name}.graphql`, result.output);
@@ -198,9 +198,15 @@ console.log("regenerated OK");
 '
 ```
 
-Note the three converter options — in particular
-`includeOperationalTypes: true`, without which the converter silently drops
-the `Query` type (see §5.2).
+Note the converter options — they are passed explicitly so the silent default
+type drops tracked in #495 cannot lose data. In particular
+`includeOperationalTypes: true` (without which the converter silently drops
+the `Query` type, see §5.2) and `excludeTypes: []` / `excludeTypeSuffixes: []`
+(which clear the converter's default exclusion lists, see §5.2). Since this
+iteration the simplest way to regenerate is
+`node examples/supergraph-showcase/apollo/verify.mjs --write` — it runs the
+same pipeline and only writes to `generated/`, and only when every check
+passes; the inline snippet above is the manual equivalent.
 
 ---
 
@@ -226,7 +232,9 @@ the `Query` type (see §5.2).
 4. **Artifact freshness** — fresh converter output must byte-match
    `generated/*.graphql`; fresh composition must byte-match
    `generated/supergraph.graphql` (stale artifacts fail with the first
-   differing line).
+   differing line). With `--write` the artifacts are refreshed from the fresh
+   output instead — writes go to `generated/` only, and only when every check
+   in this list has passed.
 5. **Composition** — the regenerated subgraphs compose with
    `@theguild/federation-composition` (`composeServices` — the same tooling
    `scripts/validate-federation-composition.js` and
@@ -235,21 +243,38 @@ the `Query` type (see §5.2).
    `@join__type(graph: REVIEWS, key: "id", resolvable: false)`,
    `shippingEstimate … requires: "size weight"`, `InStockCount` and `Review`
    types present.
+6. **Fidelity metrics & rescue assertions** — a summary of type coverage %,
+   field coverage %, and enum / description / `@key` preservation counts
+   (original vs regenerated, per subgraph and total), plus an explicit
+   assertion that `products.Query` — a type the converter's defaults would
+   silently drop (#495) — survives the round trip. See §7.
 
-Runtime: a few seconds (4 conversions + 1 composition). No network, no
-writes, no repo-wide scans — hermetic by design.
+Runtime: a few seconds (4 conversions + 1 composition). No network and no
+repo-wide scans; the only writes are the `generated/` refreshes under
+`--write` — hermetic by design.
 
 ### 4.1 Latest result (2026-12-31, Node 24.18.0)
 
 ```
 $ node examples/supergraph-showcase/apollo/verify.mjs
+INFO  RESCUE products.Query survives the round trip (default-drop workaround: includeOperationalTypes: true + excludeTypes: [] / excludeTypeSuffixes: [] — #495)
+FIDELITY SUMMARY (original vs regenerated; preserved/total):
+  products  types 2/2 (100.0%)       fields 7/7 (100.0%)        enums 0/0    descriptions 0/0     @key 1/1
+  inventory types 2/2 (100.0%)       fields 5/5 (100.0%)        enums 0/0    descriptions 0/0     @key 1/1
+  shipping  types 1/1 (100.0%)       fields 4/4 (100.0%)        enums 0/0    descriptions 0/0     @key 1/1
+  reviews   types 2/2 (100.0%)       fields 3/3 (100.0%)        enums 0/0    descriptions 0/0     @key 1/1
+  TOTAL     types 7/7 (100.0%)       fields 19/19 (100.0%)      enums 0/0    descriptions 0/0     @key 4/4
 PASS  4 subgraphs: 7 types, 19 fields, 4 @key spec(s) verified semantically (original vs regenerated).
 PASS  regenerated SDL parses; artifacts byte-fresh; supergraph composed with @theguild/federation-composition (join/v0.3) + semantic spot-checks.
 RESULT: OK
 ```
 
-The failure path was also exercised (tampered copy in /tmp): a changed field
-type produces `FAIL … original 'String' vs regenerated 'Int'` and exit 1.
+The failure path was also exercised: a tampered artifact produces
+`FAIL … generated/products.graphql is STALE …` and exit 1; a schema change
+that drops `@shareable` produces `FAIL … field 'Product.name' directives
+differ` and exit 1 (after which `--write` refuses to touch `generated/`).
+`--write` was verified to repair a tampered artifact back to a byte-identical
+file (exit 0, `git status` clean).
 
 ### 4.2 Composition preamble (why verify.mjs adds `@link`)
 
@@ -270,23 +295,38 @@ baselines in `output/federation/supergraph/`.
 
 These were discovered while building this showcase; none were worked around
 silently — the example scope was adjusted or the behavior documented, as
-required.
+required. Each item is tagged **[worked around]** (neutralized in this example
+via explicit converter options or a pipeline choice — the converter itself is
+not modified) or **[remaining]** (converter-side, tracked in #495 and not fixed
+here). #495 is the converter-fidelity tracking issue filed from these three
+decompositions.
 
-1. **`resolvable: false` is only expressible via the object form of
-   `x-graphql-federation-keys`** (`[{ "fields": "id", "resolvable": false }]`,
-   i.e. the plan doc's Pattern 3). The string form (`["id"]`) always emits a
-   resolvable key. Works end-to-end: the reviews stub composes and the
-   supergraph carries `@join__type(graph: REVIEWS, key: "id", resolvable: false)`.
-2. **Operational types are excluded by default.** With
-   `includeOperationalTypes` unset (default `false`), `Query`/`Mutation`/
-   `Subscription` definitions are silently dropped from the output. The repo's
-   federation test fixtures (`converters/node/src/federation-examples.test.ts`)
-   do not pass this option, yet the checked-in
-   `output/federation/node/*.graphql` files contain `type Query` — they must
-   predate the current default or were generated with the option set. This
-   pipeline passes `includeOperationalTypes: true` explicitly (same as
-   `examples/mesh-gateway/lib/artifacts.js` `DEFAULT_CONVERTER_OPTIONS`).
-3. **Federation version mismatch with the repo's composer.** The converter
+1. **[worked around]** **`resolvable: false` is only expressible via the object
+   form of `x-graphql-federation-keys`** (`[{ "fields": "id", "resolvable":
+   false }]`, i.e. the plan doc's Pattern 3). The string form (`["id"]`) always
+   emits a resolvable key. Works end-to-end: the reviews stub composes and the
+   supergraph carries `@join__type(graph: REVIEWS, key: "id", resolvable:
+   false)`. (Converter limitation; not one of #495's listed items.)
+2. **[worked around]** **Operational + connection types are excluded by
+   default, silently** (#495). With `includeOperationalTypes` unset (default
+   `false`), `Query`/`Mutation`/`Subscription` definitions are silently dropped
+   from the output. The repo's federation test fixtures
+   (`converters/node/src/federation-examples.test.ts`) do not pass this option,
+   yet the checked-in `output/federation/node/*.graphql` files contain
+   `type Query` — they must predate the current default or were generated with
+   the option set. Separately, even with `includeOperationalTypes: true`, the
+   default `excludeTypes` (`["Query", "Mutation", "Subscription", "PageInfo"]`)
+   still drops `PageInfo`, and the default `excludeTypeSuffixes` (`Filter`,
+   `Sort`, `SortInput`, `FilterInput`, `Connection`, `Edge`, `Payload`, `Args`)
+   drops any type whose name ends in one of those — unconditionally. This
+   pipeline passes `includeOperationalTypes: true` (same as
+   `examples/mesh-gateway/lib/artifacts.js` `DEFAULT_CONVERTER_OPTIONS`) plus
+   `excludeTypes: []` and `excludeTypeSuffixes: []`, closing all three
+   default-drop vectors; `verify.mjs` asserts `products.Query` survives the
+   round trip. (No `*Connection`/`*Edge`/`PageInfo` types exist in these
+   originals today — the §7 audit confirms full coverage — but the empty lists
+   make full preservation robust to schema growth.)
+3. **[worked around]** **Federation version mismatch with the repo's composer** (#495). The converter
    targets federation v2.15 (`FEDERATION_VERSION` in
    `converters/node/src/directive-filter.ts`), but
    `@theguild/federation-composition` 0.28.0 rejects `@link` versions above
@@ -296,13 +336,22 @@ required.
    favor of its internal `_FieldSet` spec definitions — "argument \"fields\"
    should have type \"_FieldSet!\" but found type \"FieldSet!\"" plus
    duplicate-directive errors. Hence `@link`, not `ensureFederationDirectives`.)
-4. **`x-graphql-schema-config` is decorative** — no code in `converters/node/src`
+4. **[worked around]** **`x-graphql-schema-config` is inert** (#495) — no code in `converters/node/src`
    reads it. Schemas here omit it; options are passed to `Converter.convert`.
-5. **Observation (not touched — out of scope):** the repo's existing
+5. **[remaining — out of scope]** **Stale federation baselines** (#495). The repo's existing
    `output/federation/node/*.graphql` subgraph SDLs lack any Fed2 preamble, so
    re-running `scripts/validate-federation-composition.js` against them today
    would fail with `Unknown directive "@key"`; the checked-in supergraph
    baselines predate that tooling state. Flagging for the orchestrator.
+6. **[remaining]** **`extend type` coupled to v1 `@extends`** (#495). SDL
+   `extend type` blocks are only handled under v1 `@extends` semantics; plain
+   federation-v2 `extend` is not modeled. Not exercised here — every subgraph
+   re-declares entities Fed2-style (§2.1), so this gap does not bite.
+7. **[remaining]** **Array-form `x-graphql-field-arguments` documented but
+   unread** (#495). The meta-schema (`schema/x-graphql-extensions.schema.json`)
+   documents an array form, but the Node converter only reads the object-form
+   `x-graphql-arguments`. This example uses the object form throughout
+   (`schemas/products.json` `Query.product` arguments), so it is unaffected.
 
 ## 6. Known gaps in the example itself
 
@@ -313,12 +362,73 @@ required.
   to the **products** subgraph only — clearly marked in
   `original/products.graphql`'s header and in `schemas/products.json`'s
   description. The other three subgraphs remain entity-only (verified legal).
+  The added `Query` survives the round trip only because the converter options
+  disable the default operational-type drop (§5.2, #495); `verify.mjs` asserts
+  it explicitly.
 - **The inventory merge** (`name: String! @external` + `InStockCount`) combines
   two docs pages describing the same subgraph narrative; documented in §1.4.
 - **Not exercised here** (mappings exist in the plan doc and converter, but
   the docs examples don't use them): `@override`, `@extends` (Fed 1),
   `@inaccessible`, `@tag`, `@interfaceObject`, `@authenticated`,
-  `@requiresScopes`, `@policy`.
+  `@requiresScopes`, `@policy`. (Fed 1 `@extends` / SDL `extend type` is coupled
+  to v1 semantics in the converter — #495, §5.6 — so plain federation-v2
+  `extend` is deliberately not used; every subgraph re-declares entities
+  Fed2-style.)
 - **Byte-level differences** between `original/` and `generated/` are expected
   and fine: type/field ordering follows the JSON Schema definition order;
   docstrings appear only where schemas carry descriptions (none here).
+
+---
+
+## 7. Round-trip fidelity
+
+`verify.mjs` reports explicit fidelity metrics — type coverage %, field
+coverage %, and enum / description / `@key` preservation counts, original vs
+regenerated — and asserts that types the converter's defaults would silently
+drop (#495) survive the round trip. This iteration deepened the decomposition
+audit and made those checks explicit; the converter itself is untouched.
+
+### 7.1 Coverage audit (schemas vs originals)
+
+Before deepening the verifier, the example's JSON schemas were audited directly
+against `original/*.graphql` (independent of the converter): every type and
+field in each original is defined in the corresponding schema, with no
+schema-only extras. The shipping subgraph — the smallest schema — was checked
+specifically and covers all of `original/shipping.graphql` (`Product` with
+`id`/`size`/`weight`/`shippingEstimate`). So the 100% coverage below reflects a
+faithful decomposition, not a lenient check.
+
+### 7.2 Metrics (this run)
+
+| Subgraph    | Type coverage      | Field coverage       | Enums | Descriptions | @key |
+| ----------- | ------------------ | -------------------- | ----- | ------------ | ---- |
+| `products`  | 2/2 (100.0%)       | 7/7 (100.0%)         | 0/0   | 0/0          | 1/1  |
+| `inventory` | 2/2 (100.0%)       | 5/5 (100.0%)         | 0/0   | 0/0          | 1/1  |
+| `shipping`  | 1/1 (100.0%)       | 4/4 (100.0%)         | 0/0   | 0/0          | 1/1  |
+| `reviews`   | 2/2 (100.0%)       | 3/3 (100.0%)         | 0/0   | 0/0          | 1/1  |
+| **TOTAL**   | **7/7 (100.0%)**   | **19/19 (100.0%)**   | 0/0   | 0/0          | 4/4  |
+
+Enums and descriptions are `0/0` because the docs examples define no enum types
+and no GraphQL docstrings (their `#` comments are not part of the SDL type
+system, and the schemas carry no type/field `description`s, by design — §2.1).
+The counters exist so a future schema that adds them is measured, not silently
+skipped. The `@key` count is 4 — one entity key declaration per subgraph.
+
+### 7.3 Before / after
+
+| Aspect                            | Before (PR #494, merged)                | After (this branch)                                          |
+| --------------------------------- | --------------------------------------- | ------------------------------------------------------------- |
+| Type coverage                     | 7/7 verified, not reported as %         | 7/7 (100.0%) — reported per subgraph + total                  |
+| Field coverage                    | 19/19 verified, not reported as %       | 19/19 (100.0%) — reported per subgraph + total                |
+| Enum / description preservation   | not measured                            | 0/0 — measured (counters ready for future enums/docstrings)   |
+| `@key` preservation               | 4 (aggregate count)                     | 4/4 — reported per subgraph                                   |
+| Rescue assertion (default drops)  | none                                    | explicit PASS: `products.Query` survives (#495)               |
+| Default-drop workarounds          | `includeOperationalTypes: true` only    | + `excludeTypes: []`, `excludeTypeSuffixes: []` (§5.2)        |
+| Artifact refresh                  | manual inline `node -e` pipeline (§3)   | `verify.mjs --write` (writes `generated/` only on success)    |
+
+Coverage was already 100% before this iteration — the round trip was faithful.
+What changed is the *verification depth* (coverage %, preservation counters, a
+named rescue assertion) and the *robustness* of the converter options (the
+silent default drops of #495 are now explicitly disabled rather than narrowly
+avoided). No data was gained or lost: the same 7 types / 19 fields / 4 keys
+compose into the same supergraph.

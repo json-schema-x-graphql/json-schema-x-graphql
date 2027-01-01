@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Inventory Service Schema",
-  "description": "Inventory subgraph of the Apollo federation supergraph showcase. Contributes Product.inStock and the InStockCount type (@provides example). Federation mappings follow docs/plans/FEDERATION_EXAMPLES_PLAN.md: @external -> x-graphql-federation-external, @provides -> x-graphql-federation-provides. Converted with options { federationVersion: \"V2\", includeFederationDirectives: true, includeOperationalTypes: true } (see README.md).",
+  "description": "Inventory subgraph of the Apollo federation supergraph showcase. Contributes Product.inStock and the InStockCount type (@provides example). Federation mappings follow docs/plans/FEDERATION_EXAMPLES_PLAN.md: @external -> x-graphql-federation-external, @provides -> x-graphql-federation-provides. Converted with explicit options { federationVersion: \"V2\", includeFederationDirectives: true, includeOperationalTypes: true, excludeTypes: [], excludeTypeSuffixes: [] } — the last two disable the converter's silent default type drops (#495); see README.md.",
   "type": "object",
   "definitions": {
     "InStockCount": {
