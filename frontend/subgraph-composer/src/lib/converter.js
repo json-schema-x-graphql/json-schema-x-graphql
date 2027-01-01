@@ -6,9 +6,72 @@
 
 let converterPromise = null;
 
+// One-shot auto-reload guard. Stored in sessionStorage (dies with the tab)
+// as a timestamp; at most one automatic reload per RELOAD_GUARD_WINDOW_MS.
+const RELOAD_GUARD_KEY = "subgraph-composer:converter-reload-at";
+const RELOAD_GUARD_WINDOW_MS = 60_000;
+
+function reloadGuardAllows() {
+  try {
+    const last = Number(sessionStorage.getItem(RELOAD_GUARD_KEY) ?? 0);
+    const now = Date.now();
+    if (Number.isFinite(last) && now - last < RELOAD_GUARD_WINDOW_MS) {
+      return false;
+    }
+    sessionStorage.setItem(RELOAD_GUARD_KEY, String(now));
+    return true;
+  } catch {
+    // sessionStorage unavailable (e.g. locked-down private mode): skip the
+    // auto-reload rather than risk an unbounded reload loop.
+    return false;
+  }
+}
+
+/**
+ * Decide how to handle a converter module import failure.
+ *
+ * GitHub Pages serves content-hashed bundles with cache-control: max-age=600
+ * and the app has no service worker, so a tab left open across a deploy (or a
+ * cached entry) requests a chunk hash that no longer exists and the dynamic
+ * import fails with the browser's opaque "error loading dynamically imported
+ * module". Schemas persist to localStorage (useSchemaManager), so one
+ * automatic reload recovers cleanly: the browser fetches the current entry
+ * and the user's work is preserved.
+ *
+ * Exported for tests (jsdom's Location is unforgeable, so tests exercise the
+ * decision here instead of stubbing window.location.reload).
+ *
+ * @param {unknown} error - The import failure.
+ * @returns {{action: "reload"} | {action: "fail", error: Error}}
+ */
+export function inspectConverterLoadFailure(error) {
+  if (typeof window !== "undefined" && reloadGuardAllows()) {
+    return { action: "reload" };
+  }
+  const detail = error instanceof Error ? error.message : String(error);
+  return {
+    action: "fail",
+    error: new Error(
+      `The converter module could not be loaded (${detail}). This usually happens when the page has been open since before the latest deploy — please refresh.`,
+    ),
+  };
+}
+
 async function loadConverter() {
   if (!converterPromise) {
-    converterPromise = import("@json-schema-x-graphql/core");
+    converterPromise = import("@json-schema-x-graphql/core").catch((error) => {
+      const outcome = inspectConverterLoadFailure(error);
+      if (outcome.action === "reload") {
+        window.location.reload();
+        // The page is unloading; keep the promise pending so callers don't
+        // flash a conversion error right before the reload lands.
+        return new Promise(() => {});
+      }
+      // Guard consumed (or sessionStorage unavailable): surface the
+      // actionable error and allow a retry on the next attempt.
+      converterPromise = null;
+      throw outcome.error;
+    });
   }
   return converterPromise;
 }

@@ -3,7 +3,7 @@
  * Tests conversion, validation, and formatting functionality
  */
 
-import { describe, it, expect } from "@jest/globals";
+import { describe, it, expect, jest, beforeEach, afterEach } from "@jest/globals";
 import {
   convertSchema,
   validateJsonSchema,
@@ -288,6 +288,107 @@ describe("Converter Library", () => {
       const info = getConverterInfo();
 
       expect(info.capabilities).toContain("Federation support");
+    });
+  });
+});
+
+describe("converter module load failure (stale-deploy recovery)", () => {
+  // Must match RELOAD_GUARD_KEY in ../lib/converter.
+  const GUARD_KEY = "subgraph-composer:converter-reload-at";
+  const STALE_CHUNK_ERROR =
+    "error loading dynamically imported module: /assets/converter-stale123.js";
+
+  beforeEach(() => {
+    jest.resetModules();
+    sessionStorage.clear();
+  });
+
+  afterEach(() => {
+    jest.resetModules();
+  });
+
+  describe("inspectConverterLoadFailure", () => {
+    it("requests a reload and arms the guard when unused", async () => {
+      const { inspectConverterLoadFailure } = await import("../lib/converter");
+
+      const outcome = inspectConverterLoadFailure(
+        new Error(STALE_CHUNK_ERROR),
+      );
+
+      expect(outcome.action).toBe("reload");
+      expect(Number(sessionStorage.getItem(GUARD_KEY))).toBeGreaterThan(0);
+    });
+
+    it("fails with a descriptive error when the guard was consumed within the window", async () => {
+      sessionStorage.setItem(GUARD_KEY, String(Date.now()));
+      const { inspectConverterLoadFailure } = await import("../lib/converter");
+
+      const outcome = inspectConverterLoadFailure(
+        new Error(STALE_CHUNK_ERROR),
+      );
+
+      expect(outcome.action).toBe("fail");
+      expect(outcome.error.message).toContain(
+        "converter module could not be loaded",
+      );
+      expect(outcome.error.message).toContain("converter-stale123.js");
+    });
+
+    it("allows a reload again after the guard window elapses", async () => {
+      sessionStorage.setItem(GUARD_KEY, String(Date.now() - 61_000));
+      const { inspectConverterLoadFailure } = await import("../lib/converter");
+
+      const outcome = inspectConverterLoadFailure(
+        new Error(STALE_CHUNK_ERROR),
+      );
+
+      expect(outcome.action).toBe("reload");
+      expect(Number(sessionStorage.getItem(GUARD_KEY))).toBeGreaterThan(0);
+    });
+  });
+
+  describe("convertSchema when the converter module fails to load", () => {
+    it("returns the descriptive load error instead of a conversion error", async () => {
+      sessionStorage.setItem(GUARD_KEY, String(Date.now()));
+      jest.doMock("@json-schema-x-graphql/core", () => {
+        throw new Error(STALE_CHUNK_ERROR);
+      });
+      const { convertSchema } = await import("../lib/converter");
+
+      const result = await convertSchema({
+        title: "X",
+        type: "object",
+        properties: {},
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.sdl).toBeNull();
+      expect(result.error).toContain("converter module could not be loaded");
+    });
+
+    it("re-attempts the import after a failed load (promise cache cleared)", async () => {
+      sessionStorage.setItem(GUARD_KEY, String(Date.now()));
+      let importAttempts = 0;
+      jest.doMock("@json-schema-x-graphql/core", () => {
+        importAttempts += 1;
+        throw new Error(STALE_CHUNK_ERROR);
+      });
+      const { convertSchema } = await import("../lib/converter");
+
+      const first = await convertSchema({
+        title: "X",
+        type: "object",
+        properties: {},
+      });
+      expect(first.success).toBe(false);
+
+      const second = await convertSchema({
+        title: "X",
+        type: "object",
+        properties: {},
+      });
+      expect(second.success).toBe(false);
+      expect(importAttempts).toBe(2);
     });
   });
 });
