@@ -78,7 +78,7 @@ extend type Repository @key(fields: "id") @extends {
   id: ID! @external
 }
 
-"Subgraph entry point for the user-org domain."
+"The query root of GitHub's GraphQL interface."
 type Query {
   user(login: String!): User
   organization(login: String!): Organization

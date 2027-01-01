@@ -19,14 +19,31 @@
  *      (x-graphql-federation-extends) reappear as `extend type`.
  *   B. source fidelity: every type/field/argument/enum value in
  *      original/<domain>.graphql (the extracted GitHub SDL subset) is
- *      present in the regenerated SDL with an identical type string.
- *      Byte equality is NOT expected (descriptions/formatting may differ);
- *      parsed type/field/argument sets and directive semantics are compared.
+ *      present in the regenerated SDL with an identical type string, and
+ *      every type-level description is preserved verbatim (parsed string
+ *      equality — block vs. inline rendering may differ). Byte equality is
+ *      NOT expected (formatting may differ); parsed type/field/argument sets
+ *      and directive semantics are compared.
  *   C. supergraph semantics: composition succeeds with zero errors; every
  *      entity carries @join__type(key: ...) in each subgraph that declares
  *      or extends it; the cross-domain entity graph matches the documented
  *      decomposition (Repository keyed in all four domains, etc.); interface
- *      implementations survive composition.
+ *      implementations survive composition; every Relay pagination shape
+ *      (Connection/Edge/PageInfo) and every root field signature survives
+ *      into the supergraph Query.
+ *   R. rescued types: the 13 (domain, type) pairs that the converter's
+ *      default filter options would silently drop (issue #495) are asserted
+ *      present in the regenerated SDL, thanks to the explicit options in
+ *      CONVERTER_OPTIONS; an informational negative control re-runs the
+ *      conversion with converter defaults to prove the drops are real.
+ *   X. cross-domain reference closure: every type referenced by
+ *      original/<domain>.graphql is either declared locally there, or
+ *      present in schemas/<domain>.json — as an entity extension for
+ *      cross-domain @key entities, or as a full declaration for
+ *      cross-domain value types (enums/scalars/interfaces).
+ *
+ * A per-domain fidelity summary (type/field/argument/enum/description/@key/
+ * @external/implements preservation counts) is printed on every run.
  *
  * Dependencies: workspace node_modules only (graphql,
  * @theguild/federation-composition, @json-schema-x-graphql/core via the
@@ -77,6 +94,25 @@ const CONVERTER_OPTIONS = {
   includeOperationalTypes: true,
   excludeTypeSuffixes: [],
 };
+
+// Check R: types that the converter's DEFAULT filter options would silently
+// drop (issue #495 — no warning, no diagnostic):
+//   excludeTypes default         ["Query", "Mutation", "Subscription", "PageInfo"]
+//   includeOperationalTypes def. false (drops Query/Mutation/Subscription)
+//   excludeTypeSuffixes default  ["Filter", "Sort", "SortInput", "FilterInput",
+//                                 "Connection", "Edge", "Payload", "Args"]
+// CONVERTER_OPTIONS overrides all three; this is the resulting per-domain list,
+// asserted present in the regenerated SDL. (This subset has no Mutation or
+// Subscription types — GitHub mutations are out of scope for the demo.)
+const RESCUED_TYPES = {
+  repository: ["Query", "IssueConnection", "IssueEdge", "PageInfo"],
+  "user-org": ["Query", "RepositoryConnection", "RepositoryEdge", "PageInfo"],
+  issues: ["Query", "IssueCommentConnection", "IssueCommentEdge", "PageInfo"],
+  "pull-requests": ["Query"],
+};
+
+// GraphQL spec built-in scalars — never declared in original/ or schemas/.
+const BUILTIN_SCALARS = new Set(["Int", "Float", "String", "Boolean", "ID"]);
 
 const failures = [];
 function fail(check, message) {
@@ -335,6 +371,18 @@ function checkSourceFidelity(domain, origAst, sdlAst) {
       continue;
     }
 
+    // Type-level descriptions are kept verbatim in original/ — they must
+    // survive the round trip (parsed string equality; block vs. inline
+    // rendering may differ). original/ omits field-/argument-/enum-value-level
+    // descriptions, so only the type-level description is compared.
+    const srcDesc = origDef.description?.value;
+    if (srcDesc !== undefined) {
+      const genDesc = genDef.description?.value;
+      if (genDesc !== srcDesc) {
+        fail("B", `[${domain}] ${name}: description ${JSON.stringify(genDesc)} != source ${JSON.stringify(srcDesc)}`);
+      }
+    }
+
     if (origDef.kind === "EnumTypeDefinition" || origDef.kind === "EnumTypeExtension") {
       const expected = enumValues(origDef);
       const actual = enumValues(genDef);
@@ -389,6 +437,241 @@ function checkSourceFidelity(domain, origAst, sdlAst) {
 }
 
 // ---------------------------------------------------------------------------
+// Check R: rescued types (converter-default silent drops, issue #495)
+// ---------------------------------------------------------------------------
+
+function checkRescuedTypes(domain, sdlAst) {
+  const genTypes = typesByName(sdlAst);
+  for (const typeName of RESCUED_TYPES[domain]) {
+    if (!genTypes.has(typeName)) {
+      fail(
+        "R",
+        `[${domain}] rescued type ${typeName} missing from regenerated SDL — the explicit filter options in CONVERTER_OPTIONS are no longer rescuing it (see #495)`,
+      );
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Check X: cross-domain reference closure
+// ---------------------------------------------------------------------------
+
+/** Named types referenced by field types (incl. list/non-null wrappers),
+ *  argument types and implements lists; built-in scalars excluded. */
+function collectReferencedTypeNames(ast) {
+  const names = new Set();
+  const visitType = (type) => {
+    if (!type) return;
+    if (type.kind === "NamedType") {
+      if (!BUILTIN_SCALARS.has(type.name.value)) names.add(type.name.value);
+      return;
+    }
+    if (type.kind === "ListType" || type.kind === "NonNullType") visitType(type.type);
+  };
+  for (const def of ast.definitions) {
+    for (const f of def.fields ?? []) {
+      visitType(f.type);
+      for (const a of f.arguments ?? []) visitType(a.type);
+    }
+    for (const i of def.interfaces ?? []) names.add(i.name.value);
+  }
+  return names;
+}
+
+/** Every type referenced by original/<domain>.graphql must be resolvable in
+ *  schemas/<domain>.json: locally declared in the source subset, entity
+ *  extension for cross-domain @key entities, or full declaration for
+ *  cross-domain value types (enums/scalars/interfaces — the composer rejects
+ *  references to types a subgraph has not declared). */
+function checkCrossDomainClosure(domain, origAst, jsonSchema, entities) {
+  const local = new Set(typesByName(origAst).keys());
+  const schemaFull = new Set();
+  const schemaExt = new Set();
+  for (const [key, def] of Object.entries(jsonSchema.definitions ?? {})) {
+    const typeName = def["x-graphql-type-name"] ?? key;
+    if (def["x-graphql-federation-extends"] === true) schemaExt.add(typeName);
+    else schemaFull.add(typeName);
+  }
+  for (const ref of collectReferencedTypeNames(origAst)) {
+    if (local.has(ref)) continue;
+    if (entities.has(ref)) {
+      if (!schemaExt.has(ref)) {
+        fail(
+          "X",
+          `[${domain}] entity ${ref} is referenced by original/${domain}.graphql but schemas/${domain}.json has no entity extension for it (expected \`extend type ${ref} @key … @external\`)`,
+        );
+      }
+    } else if (!schemaFull.has(ref)) {
+      fail(
+        "X",
+        `[${domain}] type ${ref} is referenced by original/${domain}.graphql but is neither declared locally nor fully declared in schemas/${domain}.json`,
+      );
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Fidelity metrics (printed on every run; measured independently of the
+// pass/fail checks, using the same comparison criteria)
+// ---------------------------------------------------------------------------
+
+function collectMetrics(domain, jsonSchema, origAst, sdlAst) {
+  const genTypes = typesByName(sdlAst);
+  const m = {
+    domain,
+    types: [0, 0],
+    fields: [0, 0],
+    args: [0, 0],
+    enums: [0, 0],
+    enumValues: [0, 0],
+    descriptions: [0, 0],
+    keys: [0, 0],
+    externals: [0, 0],
+    implements: [0, 0],
+    extensions: 0,
+    rescued: [0, RESCUED_TYPES[domain].length],
+  };
+
+  // original -> regenerated SDL: coverage of the source subset.
+  for (const [name, entry] of typesByName(origAst)) {
+    m.types[1]++;
+    const origDef = entry.defs[0];
+    const genDef = genTypes.has(name) ? findDef(genTypes, name) : null;
+    if (genDef && kindLabel(origDef) === kindLabel(genDef)) m.types[0]++;
+    if (!genDef) continue;
+
+    const srcDesc = origDef.description?.value;
+    if (srcDesc !== undefined) {
+      m.descriptions[1]++;
+      if (genDef.description?.value === srcDesc) m.descriptions[0]++;
+    }
+
+    if (origDef.kind === "EnumTypeDefinition" || origDef.kind === "EnumTypeExtension") {
+      m.enums[1]++;
+      const expected = enumValues(origDef);
+      const actual = enumValues(genDef);
+      m.enumValues[1] += expected.length;
+      m.enumValues[0] += expected.filter((v) => actual.includes(v)).length;
+      if (JSON.stringify(expected) === JSON.stringify(actual)) m.enums[0]++;
+      continue;
+    }
+    if (origDef.kind === "ScalarTypeDefinition") continue;
+
+    const genFields = fieldMap(genDef);
+    for (const f of origDef.fields ?? []) {
+      m.fields[1]++;
+      const genField = genFields.get(f.name.value);
+      if (genField && genField.type === print(f.type)) m.fields[0]++;
+      for (const a of f.arguments ?? []) {
+        m.args[1]++;
+        if (genField?.args.get(a.name.value) === print(a.type)) m.args[0]++;
+      }
+    }
+    const srcImplements = implementsOf(origDef);
+    if (srcImplements.length) {
+      const genImplements = implementsOf(genDef);
+      m.implements[1] += srcImplements.length;
+      m.implements[0] += srcImplements.filter((i) => genImplements.includes(i)).length;
+    }
+  }
+
+  // schema -> regenerated SDL: preservation of the federation design.
+  for (const [defKey, def] of Object.entries(jsonSchema.definitions ?? {})) {
+    const typeName = def["x-graphql-type-name"] ?? defKey;
+    if (def["x-graphql-federation-extends"] === true) m.extensions++;
+    const genDef = genTypes.has(typeName) ? findDef(genTypes, typeName) : null;
+    if (!genDef) continue;
+
+    const expectedKeys = (def["x-graphql-federation-keys"] ?? []).map(String);
+    if (expectedKeys.length > 0) {
+      m.keys[1]++;
+      if (JSON.stringify(keyFieldsOf(genDef)) === JSON.stringify(expectedKeys)) m.keys[0]++;
+    }
+    for (const [propName, prop] of Object.entries(def.properties ?? {})) {
+      if (prop["x-graphql-federation-external"] !== true) continue;
+      m.externals[1]++;
+      const hasExternal = (genDef.fields ?? [])
+        .find((f) => f.name.value === propName)
+        ?.directives?.some((d) => d.name.value === "external");
+      if (hasExternal) m.externals[0]++;
+    }
+  }
+
+  for (const t of RESCUED_TYPES[domain]) {
+    if (genTypes.has(t)) m.rescued[0]++;
+  }
+
+  return m;
+}
+
+function pct(pair) {
+  const [ok, total] = pair;
+  if (total === 0) return "—";
+  return `${ok}/${total} (${((ok / total) * 100).toFixed(1)}%)`;
+}
+
+function renderFidelityTable(metrics) {
+  const header = ["domain", "types", "fields", "args", "enums", "descriptions", "@key", "@external", "implements", "exts", "rescued"];
+  const rowOf = (m) => [
+    m.domain,
+    pct(m.types),
+    pct(m.fields),
+    pct(m.args),
+    `${m.enums[0]}/${m.enums[1]} (${m.enumValues[0]}/${m.enumValues[1]} values)`,
+    pct(m.descriptions),
+    pct(m.keys),
+    pct(m.externals),
+    pct(m.implements),
+    String(m.extensions),
+    pct(m.rescued),
+  ];
+  const rows = metrics.map(rowOf);
+  const sum = (key) => metrics.reduce((acc, m) => [acc[0] + m[key][0], acc[1] + m[key][1]], [0, 0]);
+  rows.push([
+    "TOTAL",
+    pct(sum("types")),
+    pct(sum("fields")),
+    pct(sum("args")),
+    (() => {
+      const e = sum("enums");
+      const v = sum("enumValues");
+      return `${e[0]}/${e[1]} (${v[0]}/${v[1]} values)`;
+    })(),
+    pct(sum("descriptions")),
+    pct(sum("keys")),
+    pct(sum("externals")),
+    pct(sum("implements")),
+    String(metrics.reduce((a, m) => a + m.extensions, 0)),
+    pct(sum("rescued")),
+  ]);
+  const widths = header.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i].length)));
+  const line = (cells) => cells.map((c, i) => c.padEnd(widths[i])).join("  ");
+  return [line(header), ...rows.map(line)].join("\n");
+}
+
+// Informational negative control (#495): re-run one conversion with the
+// converter's DEFAULT filter options and report which types they would
+// silently drop. Never fails the run — it documents that the gap is real.
+async function defaultOptionsDrops(converter, jsonSchema, explicitAst) {
+  try {
+    const result = await converter.convert({
+      jsonSchema,
+      options: {
+        ...CONVERTER_OPTIONS,
+        excludeTypes: undefined,
+        includeOperationalTypes: undefined,
+        excludeTypeSuffixes: undefined,
+      },
+    });
+    if (!result.success || !result.output) return null;
+    const kept = new Set(typesByName(parse(result.output)).keys());
+    return [...typesByName(explicitAst).keys()].filter((t) => !kept.has(t));
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Check C: supergraph semantics
 // ---------------------------------------------------------------------------
 
@@ -425,7 +708,7 @@ function checkSupergraph(supergraphSdl, generatedAsts) {
   for (const [domain, sdlAst] of generatedAsts) {
     const graph = graphEnumName(domain);
     const types = typesByName(sdlAst);
-    for (const [name, entry] of types) {
+    for (const [name] of types) {
       const def = findDef(types, name);
       const sgEntry = sgTypes.get(name);
       if (!sgEntry) {
@@ -531,19 +814,105 @@ function checkSupergraph(supergraphSdl, generatedAsts) {
     }
   }
 
-  // C5: every subgraph root field survives in the supergraph Query.
+  // C5: every subgraph root field survives in the supergraph Query with its
+  // full signature (return type + argument name->type map).
+  const ROOT_SIGNATURES = [
+    ["repository", "Repository", { name: "String!", owner: "String!" }],
+    ["user", "User", { login: "String!" }],
+    ["organization", "Organization", { login: "String!" }],
+    ["repositoryOwner", "RepositoryOwner", { login: "String!" }],
+    ["issue", "Issue", { id: "ID!" }],
+    ["pullRequest", "PullRequest", { id: "ID!" }],
+  ];
   const sgQuery = findDef(sgTypes, "Query");
   if (!sgQuery) {
     fail("C", "[supergraph] Query root missing");
   } else {
-    const queryFields = new Set((sgQuery.fields ?? []).map((f) => f.name.value));
-    const expectedRoots = ["repository", "user", "organization", "repositoryOwner", "issue", "pullRequest"];
-    for (const root of expectedRoots) {
-      if (!queryFields.has(root)) {
+    const queryFields = fieldMap(sgQuery);
+    for (const [root, returnType, args] of ROOT_SIGNATURES) {
+      const field = queryFields.get(root);
+      if (!field) {
         fail("C", `[supergraph] Query.${root} missing from supergraph Query`);
+        continue;
+      }
+      if (field.type !== returnType) {
+        fail("C", `[supergraph] Query.${root}: type ${field.type} != expected ${returnType}`);
+      }
+      for (const [argName, argType] of Object.entries(args)) {
+        const actual = field.args.get(argName);
+        if (actual === undefined) {
+          fail("C", `[supergraph] Query.${root}: argument ${argName}: ${argType} missing`);
+        } else if (actual !== argType) {
+          fail("C", `[supergraph] Query.${root}: argument ${argName} type ${actual} != expected ${argType}`);
+        }
       }
     }
   }
+
+  // C6: every Relay pagination shape (*Connection/*Edge/PageInfo) declared in
+  // a subgraph survives composition field-for-field; PageInfo — declared
+  // identically in three subgraphs — must merge into a single type carrying
+  // all three graphs.
+  const PAGINATION_RE = /Connection$|Edge$/;
+  for (const [domain, sdlAst] of generatedAsts) {
+    const genTypes = typesByName(sdlAst);
+    for (const [name] of genTypes) {
+      if (!PAGINATION_RE.test(name) && name !== "PageInfo") continue;
+      const sgDef = findDef(sgTypes, name);
+      if (!sgDef) continue; // absence already reported by C1
+      const genFields = fieldMap(findDef(genTypes, name));
+      const sgFields = fieldMap(sgDef);
+      for (const [fname, gfield] of genFields) {
+        const sfield = sgFields.get(fname);
+        if (!sfield) {
+          fail("C", `[supergraph] ${name}.${fname} (pagination shape from ${domain}) missing from supergraph`);
+        } else if (sfield.type !== gfield.type) {
+          fail("C", `[supergraph] ${name}.${fname}: type ${sfield.type} != subgraph ${gfield.type}`);
+        }
+      }
+    }
+  }
+  const pageInfoDef = findDef(sgTypes, "PageInfo");
+  if (pageInfoDef) {
+    const graphs = joinTypeDirectives(pageInfoDef).map((j) => j.graph);
+    for (const g of ["REPOSITORY", "USER_ORG", "ISSUES"]) {
+      if (!graphs.includes(g)) {
+        fail("C", `[supergraph] PageInfo: merged type missing @join__type(graph: ${g})`);
+      }
+    }
+  }
+}
+
+/** Supergraph-level counters for the summary (user-defined types only). */
+function collectSupergraphMetrics(sgAst) {
+  const sgTypes = typesByName(sgAst);
+  const out = {
+    entities: 0,
+    multiGraphEntities: 0,
+    interfaces: 0,
+    implementsPairs: 0,
+    enums: 0,
+    scalars: 0,
+    paginationTypes: 0,
+    rootFields: 0,
+  };
+  for (const [name] of sgTypes) {
+    if (name.startsWith("join__") || name.startsWith("link__")) continue;
+    const def = findDef(sgTypes, name);
+    const joins = joinTypeDirectives(def);
+    if (joins.some((j) => j.key)) {
+      out.entities++;
+      if (new Set(joins.map((j) => j.graph)).size >= 2) out.multiGraphEntities++;
+    }
+    if (def.kind === "InterfaceTypeDefinition") out.interfaces++;
+    out.implementsPairs += joinImplementsOf(def).length;
+    if (def.kind === "EnumTypeDefinition") out.enums++;
+    if (def.kind === "ScalarTypeDefinition") out.scalars++;
+    if (/Connection$|Edge$/.test(name) || name === "PageInfo") out.paginationTypes++;
+  }
+  const sgQuery = findDef(sgTypes, "Query");
+  out.rootFields = (sgQuery?.fields ?? []).length;
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -553,18 +922,33 @@ function checkSupergraph(supergraphSdl, generatedAsts) {
 const converter = new Converter();
 const generatedSdls = new Map();
 const generatedAsts = new Map();
+const metrics = [];
+const defaultDropsByDomain = new Map();
 
+// Pre-load every schema once. The entity set — types carrying
+// x-graphql-federation-keys in ANY domain — drives check X (cross-domain
+// entity references must be entity extensions).
+const schemasByDomain = new Map();
+const ENTITIES = new Set();
 for (const domain of DOMAINS) {
   const schemaPath = path.join(HERE, "schemas", `${domain}.json`);
-  const originalPath = path.join(HERE, "original", `${domain}.graphql`);
-
-  let jsonSchema;
   try {
-    jsonSchema = JSON.parse(fs.readFileSync(schemaPath, "utf8"));
+    const jsonSchema = JSON.parse(fs.readFileSync(schemaPath, "utf8"));
+    schemasByDomain.set(domain, jsonSchema);
+    for (const [key, def] of Object.entries(jsonSchema.definitions ?? {})) {
+      if ((def["x-graphql-federation-keys"] ?? []).length > 0) {
+        ENTITIES.add(def["x-graphql-type-name"] ?? key);
+      }
+    }
   } catch (err) {
     fail("load", `[${domain}] cannot read/parse ${schemaPath}: ${err.message}`);
-    continue;
   }
+}
+
+for (const domain of DOMAINS) {
+  const originalPath = path.join(HERE, "original", `${domain}.graphql`);
+  const jsonSchema = schemasByDomain.get(domain);
+  if (!jsonSchema) continue;
 
   let result;
   try {
@@ -599,9 +983,18 @@ for (const domain of DOMAINS) {
 
   checkSchemaRoundTrip(domain, jsonSchema, sdlAst);
   checkSourceFidelity(domain, origAst, sdlAst);
+  checkRescuedTypes(domain, sdlAst);
+  checkCrossDomainClosure(domain, origAst, jsonSchema, ENTITIES);
+  metrics.push(collectMetrics(domain, jsonSchema, origAst, sdlAst));
+
+  // Informational negative control (#495): which types would the converter's
+  // default filter options silently drop from this domain?
+  const dropped = await defaultOptionsDrops(converter, jsonSchema, sdlAst);
+  if (dropped) defaultDropsByDomain.set(domain, dropped);
 }
 
 let supergraphSdl = null;
+let sgMetrics = null;
 if (generatedAsts.size === DOMAINS.length) {
   const services = DOMAINS.map((domain) => ({
     name: domain,
@@ -620,6 +1013,7 @@ if (generatedAsts.size === DOMAINS.length) {
     } else {
       supergraphSdl = composition.supergraphSdl;
       checkSupergraph(supergraphSdl, [...generatedAsts.entries()]);
+      sgMetrics = collectSupergraphMetrics(parse(supergraphSdl));
     }
   }
 } else {
@@ -639,7 +1033,39 @@ if (WRITE && failures.length === 0) {
   console.log("--write skipped: verification failed, generated/ left untouched");
 }
 
-// Report.
+// Report: fidelity summary first (printed on every run, pass or fail), then
+// the diff-style failure report or the pass line.
+if (metrics.length > 0) {
+  console.log("Fidelity metrics (original/*.graphql -> regenerated SDL, per domain):");
+  console.log(
+    renderFidelityTable(metrics)
+      .split("\n")
+      .map((l) => `  ${l}`)
+      .join("\n"),
+  );
+  const sumPair = (key) => metrics.reduce((acc, m) => [acc[0] + m[key][0], acc[1] + m[key][1]], [0, 0]);
+  const cov = (key) => pct(sumPair(key)).match(/\(([\d.]+%)\)/)?.[1] ?? "—";
+  console.log(
+    `  coverage:       types ${cov("types")} | fields ${cov("fields")} | args ${cov("args")} | enum values ${cov("enumValues")} | descriptions ${cov("descriptions")} | @key ${cov("keys")} | @external ${cov("externals")} | implements ${cov("implements")}`,
+  );
+  console.log("");
+  console.log("Rescued types (converter default filter options would silently drop — #495):");
+  for (const domain of DOMAINS) {
+    console.log(`  ${domain.padEnd(15)} ${RESCUED_TYPES[domain].join(", ")}`);
+  }
+  let negativeControlOk = true;
+  for (const domain of DOMAINS) {
+    const dropped = defaultDropsByDomain.get(domain);
+    const expected = [...RESCUED_TYPES[domain]].sort();
+    const actual = dropped ? [...dropped].sort() : null;
+    if (!actual || JSON.stringify(expected) !== JSON.stringify(actual)) negativeControlOk = false;
+  }
+  console.log(
+    `  negative control (defaults re-run): ${negativeControlOk ? "drops exactly the rescued types — workaround confirmed" : "DIVERGES from RESCUED_TYPES — converter defaults changed; update the workaround docs"}`,
+  );
+  console.log("");
+}
+
 if (failures.length > 0) {
   console.error(`\n✗ ${failures.length} verification failure(s):\n`);
   const byCheck = new Map();
@@ -652,7 +1078,9 @@ if (failures.length > 0) {
     convert: "conversion (schemas -> SDL)",
     parse: "SDL parsing",
     A: "check A: schema -> SDL round trip",
-    B: "check B: source subset fidelity (original -> SDL)",
+    B: "check B: source subset fidelity (original -> SDL, incl. type-level descriptions)",
+    R: "check R: rescued types (converter-default drops, #495)",
+    X: "check X: cross-domain reference closure",
     C: "check C: supergraph semantics",
     compose: "composition",
   };
@@ -668,6 +1096,11 @@ console.log("✓ GitHub supergraph showcase verification passed");
 console.log(`  domains:        ${DOMAINS.join(", ")}`);
 console.log(`  converter:      @json-schema-x-graphql/core (federation V2)`);
 console.log(`  composer:       @theguild/federation-composition (same tooling as scripts/validate-composition-drift.js)`);
-console.log(`  checks:         A schema->SDL round trip | B source subset fidelity | C supergraph semantics`);
+console.log(`  checks:         A schema->SDL round trip | B source fidelity (incl. descriptions) | C supergraph semantics | R rescued types | X cross-domain closure`);
 console.log(`  supergraph:     ${supergraphSdl ? `${supergraphSdl.length} bytes, 0 composition errors` : "n/a"}`);
+if (sgMetrics) {
+  console.log(
+    `  entities:       ${sgMetrics.entities} keyed (${sgMetrics.multiGraphEntities} across >=2 graphs), ${sgMetrics.interfaces} interfaces / ${sgMetrics.implementsPairs} join__implements, ${sgMetrics.enums} enums, ${sgMetrics.scalars} scalars, ${sgMetrics.paginationTypes} pagination types, ${sgMetrics.rootFields} root fields`,
+  );
+}
 process.exit(0);

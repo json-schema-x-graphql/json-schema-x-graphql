@@ -96,14 +96,18 @@ From the worktree root (Node 24, dependencies already installed — no install s
 node examples/supergraph-showcase/github/verify.mjs
 ```
 
-This is a hermetic round-trip test (runs in under a second, no network): it converts
+This is a hermetic round-trip test (runs in ~0.5 s, no network): it converts
 each `schemas/*.json` with the Node converter, parses the regenerated SDL, asserts
-semantic fidelity against `original/*.graphql` (type/field/argument sets, `@key`
-specs, `@external` fields, `implements` lists, enum values), composes the supergraph
-with `@theguild/federation-composition`, and checks the composed federation
-semantics (per-graph `@join__type` keys, the cross-domain entity graph, interface
-implementations). Exit 0 = pass, exit 1 = diff-style failure report. Add `--write`
-to regenerate `generated/` after editing schemas.
+semantic fidelity against `original/*.graphql` (type/field/argument sets, type-level
+descriptions, `@key` specs, `@external` fields, `implements` lists, enum values),
+asserts the 13 converter-default-rescued types survive (check R, with a negative
+control that re-runs the conversion with converter defaults) and that every
+cross-domain type reference is closed (check X), composes the supergraph with
+`@theguild/federation-composition`, and checks the composed federation semantics
+(per-graph `@join__type` keys, the cross-domain entity graph, interface
+implementations, root-field signatures, pagination-shape merges). It prints
+per-domain fidelity metrics on every run. Exit 0 = pass, exit 1 = diff-style
+failure report. Add `--write` to regenerate `generated/` after editing schemas.
 
 ## Round-trip results
 
@@ -113,9 +117,32 @@ Latest run (2026-12-31, Node 24.18.0, `@json-schema-x-graphql/core` 2.2.1,
 ```text
 ✓ GitHub supergraph showcase verification passed
   domains:        repository, user-org, issues, pull-requests
-  checks:         A schema->SDL round trip | B source subset fidelity | C supergraph semantics
+  checks:         A schema->SDL round trip | B source fidelity (incl. descriptions) | C supergraph semantics | R rescued types | X cross-domain closure
   supergraph:     13441 bytes, 0 composition errors
+  entities:       12 keyed (5 across >=2 graphs), 3 interfaces / 5 join__implements, 8 enums, 3 scalars, 7 pagination types, 6 root fields
 ```
+
+The verifier prints per-domain fidelity metrics on every run. This iteration
+deepened the example to **100% round-trip fidelity** across the board — the last
+gap was the `Query` type-level descriptions in `repository`/`user-org` (95.9%
+overall), now verbatim from the source and enforced by check B:
+
+| Domain          | Types | Fields | Args  | Enums           | Descriptions | @key / @external | Rescued types |
+| --------------- | ----- | ------ | ----- | --------------- | ------------ | ---------------- | ------------- |
+| `repository`    | 13/13 | 47/47  | 9/9   | 2/2 (5 values)  | 13/13        | 4/4 · 2/2        | 4/4           |
+| `user-org`      | 11/11 | 39/39  | 12/12 | 1/1 (2 values)  | 11/11        | 3/3 · 1/1        | 4/4           |
+| `issues`        | 12/12 | 52/52  | 5/5   | 2/2 (4 values)  | 12/12        | 6/6 · 2/2        | 4/4           |
+| `pull-requests` | 13/13 | 59/59  | 1/1   | 4/4 (14 values) | 13/13        | 6/6 · 2/2        | 1/1           |
+
+"Rescued types" are the 13 (domain, type) pairs — `Query` roots, `PageInfo`, and
+every `*Connection`/`*Edge` — that the converter's default filter options would
+silently drop
+([#495](https://github.com/json-schema-x-graphql/json-schema-x-graphql/issues/495));
+explicit converter options preserve them, and a negative control re-runs the
+conversion with the defaults to prove the drops are real. Check X additionally
+proves the decomposition is _maximal_ with respect to the frozen `original/`
+subset: every type referenced by any `original/*.graphql` is declared or
+entity-extended in the matching schema.
 
 58 JSON Schema definitions (206 fields, 29 arguments, 7 entity extensions) convert
 to 4 subgraph SDLs and compose into a join/v0.3 supergraph whose `Repository` type
@@ -145,22 +172,44 @@ The round trip is semantic, not byte-identical: the converter re-renders
 descriptions and orders fields per the JSON Schema property order, and
 `verify.mjs` compares parsed type/field/argument sets and directive semantics.
 
-## Known gaps and converter notes
+## Converter gaps (#495): worked around vs. remaining
 
-- **Connections/pagination** have no dedicated x-graphql vocabulary; Relay shapes
-  work only as plain object types, and the converter's default `excludeTypeSuffixes`
-  silently drops `*Connection`/`*Edge` types unless overridden with
-  `excludeTypeSuffixes: []`.
-- **`extend type` is coupled to the v1 `@extends` directive** — the converter emits
-  both together (`x-graphql-federation-extends`); pure v2 `extend type … @key`
-  without `@extends` is not expressible yet. The pinned composer accepts `@extends`
-  and composes to join/v0.3 regardless.
-- **Argument vocabulary divergence**: the converter reads the object form
-  `x-graphql-arguments`, while the meta-schema documents the array form
-  `x-graphql-field-arguments` (which the Node converter does not read).
-- Cross-subgraph references require the referenced type to be declared or extended
-  in the referencing subgraph (federation-correct, but it drives the per-domain
-  interface re-declarations and `@external` extensions).
+The three supergraph decompositions converged on the same converter-fidelity
+gaps, tracked in
+[#495](https://github.com/json-schema-x-graphql/json-schema-x-graphql/issues/495).
+This example works around the ones that would corrupt the round trip (each
+enforced by a check in `verify.mjs`):
 
-Full details, exclusion rationale, and the entity map:
+- **Silent default drops of operation + connection types** — the defaults drop
+  `Query`/`Mutation`/`Subscription`/`PageInfo` (`excludeTypes`), the operation
+  roots (`includeOperationalTypes: false`), and `*Connection`/`*Edge`/`*Filter`/
+  `*Sort`/`*Payload`/`*Args` (`excludeTypeSuffixes`), with no warning. The
+  verifier passes `excludeTypes: []`, `includeOperationalTypes: true`,
+  `excludeTypeSuffixes: []`, rescuing 13 types; check R asserts they survive and
+  a negative control proves the defaults drop them.
+- **Argument vocabulary divergence** — the converter reads the object-form
+  `x-graphql-arguments`, while the meta-schema documents the array-form
+  `x-graphql-field-arguments` (which it does not read); all schemas use the
+  object form.
+- **`x-graphql-schema-config` is inert** — present for consistency, but the
+  converter _options_ passed to `Converter.convert` drive the output.
+
+Remaining in #495 (demo unaffected):
+
+- **`extend type` is coupled to the v1 `@extends` directive** — the converter
+  emits both together (`x-graphql-federation-extends`); pure v2
+  `extend type … @key` without `@extends` is not expressible yet. The pinned
+  composer accepts `@extends` and composes to join/v0.3 regardless.
+- **No federation-v2 `@link` preamble** — generated subgraphs carry no v2
+  `@link(s)` imports; the pinned composer (0.28.0) composes them anyway.
+
+Also by design: connections/pagination have no dedicated x-graphql vocabulary
+(Relay shapes are plain object types, repeated per subgraph — the composer merges
+them; check C6 asserts `PageInfo` merges across its three declaring graphs);
+cross-subgraph references require local declaration (check X enforces the
+closure); argument descriptions are dropped by the converter, so `original/`
+omits them; and the `issues`/`pull-requests` synthetic roots are the only
+non-source content.
+
+Full details, before/after fidelity metrics, and the entity map:
 [example README](https://github.com/json-schema-x-graphql/json-schema-x-graphql/blob/main/examples/supergraph-showcase/github/README.md).
