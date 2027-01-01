@@ -101,10 +101,14 @@ Additional decisions:
 
 - **One JSON Schema per subgraph** (`schemas/<service>.json`), definitions
   ordered to match the original file's type order.
-- **`excludeTypes: []` is mandatory.** The converter's *default* excludes
-  `Query`/`Mutation`/`Subscription` (and `PageInfo`); without the override the
-  root types silently vanish (they render as empty types and are dropped).
-  Converter options mirror `examples/mesh-gateway/lib/artifacts.js`
+- **All three exclusion options are set explicitly (#495 workarounds).** The
+  converter's *defaults* silently drop `Query`/`Mutation`/`Subscription` (and
+  `PageInfo`) via `excludeTypes`, and `*Connection`/`*Edge`/`*Filter`/… types
+  via `excludeTypeSuffixes` — with empty diagnostics. `verify.mjs` therefore
+  passes `excludeTypes: []`, `includeOperationalTypes: true` and
+  `excludeTypeSuffixes: []`; see [Round-trip fidelity](#round-trip-fidelity)
+  for the measured impact and the survival assertions that prove it. The
+  remaining options mirror `examples/mesh-gateway/lib/artifacts.js`
   `DEFAULT_CONVERTER_OPTIONS` (minus REST-binding keys), with
   `federationVersion: "V2"`, `includeFederationDirectives: true`,
   `namingConvention: "GRAPHQL_IDIOMATIC"`.
@@ -141,66 +145,153 @@ Additional decisions:
    - every original `@key` entity present with the same key field sets
      (whitespace-normalized, order-insensitive);
    - regenerated-only types/fields/directives → **warnings**, not failures.
-6. **Supergraph semantics**: `@join__type` keys survive composition
+6. **#495 survival assertions** — every operation type the converter's default
+   options silently drop (`accounts.Query`, `products.{Query,Mutation,
+   Subscription}`) must be present in the regenerated SDL with unchanged kind
+   and extension-ness, and every original type must survive at all.
+   Deliberately a second, independent code path from check 5
+   (`checkSurvival`), negative-tested below.
+7. **Supergraph semantics**: `@join__type` keys survive composition
    (`User`: `accounts|id`, `reviews|id`; `Product`: `inventory|upc`,
    `products|upc`, `reviews|upc`; `Review`: `reviews|id`), root fields
    (`Query.me`, `Query.topProducts`, `Mutation.setPrice`,
    `Subscription.updatedPrice`) survive, and `@requires`/`@provides` appear in
    the composed `@join__field` metadata.
-7. **Artifact freshness** (default mode): `generated/*.graphql` semantically
+8. **Artifact freshness** (default mode): `generated/*.graphql` semantically
    equal a fresh in-memory regeneration (strict, both directions) — stale
    artifacts fail with "run with --write".
+9. **Fidelity metrics summary** — every run prints a coverage table: types,
+   extension declarations, fields, field arguments, argument defaults, `@key`
+   entities, per-directive instance counts (`@external`/`@requires`/
+   `@provides`), enum values and descriptions (original → preserved → %).
 
 Exit codes: `0` pass, `1` fail (every failure printed as a diff-style line).
 
-**Negative-tested**: deleting `x-graphql-federation-keys` from
-`schemas/accounts.json` makes the run exit 1 — caught both by the fidelity
-check (`entity 'User' missing @key(fields: "id")`) and independently by
-composition ("type 'User' has no @key defined in subgraph 'accounts'").
+**Negative-tested** (both make the run exit 1):
 
-## Results (2026-12-31, Node 24, worktree `feat/supergraph-examples`)
+- deleting `x-graphql-federation-keys` from `schemas/accounts.json` — caught
+  by the fidelity check (`entity 'User' missing @key(fields: "id")`) and
+  independently by composition ("type 'User' has no @key defined in subgraph
+  'accounts'");
+- reverting `CONVERTER_OPTIONS` to the converter defaults (13 failures): the
+  survival assertions report each dropped operation type
+  (`operation type 'Query' silently dropped by converter defaults (#495)`),
+  the metrics drop to 6/10 types and 21/25 fields, and composition itself
+  fails ("No queries found in any subgraph").
+
+## Round-trip fidelity
+
+Measured 2026-12-31 (Node 24) by `verify.mjs`: semantic comparison of
+`original/*.graphql` against the regenerated SDL. "Before" converts the same
+schemas with the converter's **default** options (`{}`); "after" uses the
+explicit `CONVERTER_OPTIONS` above. The gap is #495's silent default drops:
+
+| Metric                                  | Before (converter defaults)                                                       | After (explicit options)                |
+| --------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------- |
+| Types preserved                         | 6/10 (60.0%) — `accounts.Query`, `products.{Query,Mutation,Subscription}` dropped | **10/10 (100.0%)**                      |
+| Extension declarations                  | 3/7 (42.9%)                                                                       | **7/7 (100.0%)**                        |
+| Fields preserved                        | 21/25 (84.0%)                                                                     | **25/25 (100.0%)**                      |
+| Field arguments                         | 0/4 (0.0%) — all four live on dropped operation types                             | **4/4 (100.0%)**                        |
+| Argument defaults                       | 0/1 (0.0%)                                                                        | **1/1 (100.0%)**                        |
+| `@key` entities                         | 6/6 (100.0%) — entity types survive either way                                    | **6/6 (100.0%)**                        |
+| `@external` / `@requires` / `@provides` | 6/6 · 1/1 · 1/1 (100.0%) — these live on entity types, not operation types        | **6/6 · 1/1 · 1/1 (100.0%)**            |
+| Enum values / descriptions              | 0/0 · 0/0 (none in source)                                                        | **0/0 · 0/0 (none in source)**          |
+| Diagnostics when dropping               | none — silent (#495)                                                              | survival assertions fail the run loudly |
+| Composition                             | fails ("No queries found in any subgraph")                                        | succeeds, 3,052-byte supergraph         |
+
+Per-subgraph after-metrics (types/fields/`@key` preserved): accounts 2/2 ·
+4/4 · 1/1, inventory 1/1 · 5/5 · 1/1, products 4/4 · 7/7 · 1/1, reviews 3/3 ·
+9/9 · 3/3 — **100% across the board, zero warnings** (the regenerated output
+adds nothing beyond the original).
+
+The four rescued operation types are asserted individually by the survival
+check (`✓ survived #495 default-drop: products.Query (extend)` …). Note the
+decomposition was already complete before this iteration — every type, field,
+argument, default and directive in `original/` is represented in `schemas/`
+(the baseline passed with `excludeTypes: []` alone); this iteration makes
+that completeness *robust* (no converter default can silently undo it) and
+*proven* (metrics + survival assertions + negative tests).
+
+## Results (2026-12-31, Node 24, worktree `feat/wundergraph-deepen`)
 
 ```
-PASS — 4 subgraphs round-tripped: 10 types, 25 fields, 6 entity keys verified;
-supergraph composed and checked.
+PASS — 4 subgraphs round-tripped: 10/10 types (100.0%), 25/25 fields (100.0%),
+6/6 @keys (100.0%); supergraph composed and checked.
 ```
 
-Per-subgraph fidelity: accounts 2 types/4 fields/1 key, inventory 1/5/1,
-products 4/7/1, reviews 3/9/3 — all pass, **zero warnings** (the regenerated
-output adds nothing beyond the original). Composed supergraph: 3,052 bytes,
-4 graphs (`ACCOUNTS`, `INVENTORY`, `PRODUCTS`, `REVIEWS`), entity keys and
+Plus the full metrics table printed by `verify.mjs` (see
+[Round-trip fidelity](#round-trip-fidelity) — 100.0% on every row with a
+nonzero denominator; zero warnings). Composed supergraph: 3,052 bytes, 4
+graphs (`ACCOUNTS`, `INVENTORY`, `PRODUCTS`, `REVIEWS`), entity keys and
 `requires`/`provides` metadata intact (see `generated/supergraph.graphql`).
 Runtime: a few seconds; no network; no repo-wide scans.
 
 ## Known gaps & converter limitations
 
-1. **`type X @extends` is not exactly expressible.** The original gqlgen-style
-   SDL writes `type Query @extends { … }` (the `type` keyword *plus* the
-   `@extends` directive). The converter couples the two:
+Tracked centrally in
+[#495](https://github.com/json-schema-x-graphql/json-schema-x-graphql/issues/495)
+(converter fidelity gaps surfaced by the supergraph decompositions). Split
+into what this example works around with explicit converter options vs. what
+needs a converter / meta-schema change.
+
+### Worked around here (explicit converter options in `verify.mjs`)
+
+1. **Silent default drops of operation types** (#495). The converter defaults
+   (`excludeTypes: ["Query","Mutation","Subscription","PageInfo"]`,
+   `includeOperationalTypes: false`) drop `accounts.Query` and
+   `products.{Query,Mutation,Subscription}` — 6/10 types, 21/25 fields,
+   products SDL 329 → 93 bytes — with **empty diagnostics**. Workaround:
+   `excludeTypes: []` (clears the list) **and** `includeOperationalTypes:
+   true` (protects root types even if an exclusion list is ever re-introduced,
+   belt and braces). `checkSurvival()` asserts all four rescued types round
+   trip with unchanged kind/extension-ness; negative-tested (reverting the
+   options exits 1 with 13 failures, including a composition error).
+2. **Silent default drops of `*Connection`/`*Edge`/pagination types** (#495).
+   The default `excludeTypeSuffixes`
+   (`Filter/Sort/SortInput/FilterInput/Connection/Edge/Payload/Args`) would
+   silently drop such types in any decomposition that has them. The
+   WunderGraph originals define none, but the example sets
+   `excludeTypeSuffixes: []` anyway, so the round trip stays faithful if the
+   source ever grows connection/edge types.
+
+### Remaining (need converter / meta-schema changes — not fixable from example code)
+
+3. **`type X @extends` is not exactly expressible** (#495: `extend type` is
+   coupled to v1 `@extends` semantics). The original gqlgen-style SDL writes
+   `type Query @extends { … }` (the `type` keyword *plus* the `@extends`
+   directive). The converter couples the two:
    `x-graphql-federation-extends` drives both the `extend` keyword and the
    `@extends` directive, so the output is `extend type Query @extends { … }`.
    Extension-ness and the directive are preserved; only the keyword differs.
    Verified composition-identical (same `@join__type`/`@join__field` metadata
-   either way). Applied to all four root types (`Query`, `Mutation`,
-   `Subscription`).
-2. **Directive order is converter-decided**: `@key(…) @extends` vs the
+   either way). Applied to every extension site (7 declarations across the
+   four subgraphs).
+4. **Directive order is converter-decided**: `@key(…) @extends` vs the
    original's `@extends @key(…)`. Directive order is insignificant in GraphQL;
    byte-equality is therefore impossible by design (the verifier compares
    parsed semantics).
-3. **No `extend schema @link(…)` federation-v2 link statements** are emitted
-   (the converter targets plain directive-style SDL; the repo's own
-   `output/federation/node/*` artifacts look the same). Composition works —
-   both `@theguild/federation-composition` and `@apollo/subgraph` detect
-   federation by directives.
-4. **Federation subscriptions are SDL-only here.** `Subscription.updatedPrice`
+5. **No `extend schema @link(…)` federation-v2 link statements** are emitted
+   (#495; overlaps #482/#441) — the converter targets plain directive-style
+   SDL; the repo's own `output/federation/node/*` artifacts look the same.
+   Composition works — both `@theguild/federation-composition` and
+   `@apollo/subgraph` detect federation by directives.
+6. **Array-form `x-graphql-field-arguments` is documented but unread** (#495).
+   The meta-schema (`schema/x-graphql-extensions.schema.json`) documents an
+   array form, but the Node converter only reads the object-form
+   `x-graphql-arguments`. This example uses the object form exclusively (see
+   `schemas/products.json` — the `topProducts`/`setPrice` arguments).
+7. **`x-graphql-schema-config` is inert** (#495). The schemas carry
+   `{"federation-version": "V2"}` for documentation value only; no converter
+   consumes it, so `verify.mjs` passes `federationVersion: "V2"` explicitly.
+8. **Federation subscriptions are SDL-only here.** `Subscription.updatedPrice`
    round-trips and composes, but *running* the demo needs the original Go/gqlgen
    services and the WunderGraph gateway (or a Cosmo router) — out of scope for
    a hermetic example.
-5. **Original runtime code is not public anymore** for the Platform era
+9. **Original runtime code is not public anymore** for the Platform era
    (`wundergraph/wundergraph` 404s); only the demo repo's SDL/services remain.
    The `wundergraph-demo` subgraph SDL is thus the most faithful WunderGraph
    Platform-era artifact available.
-6. `x-graphql-federation-keys` accepts both `"id"` strings and
+10. `x-graphql-federation-keys` accepts both `"id"` strings and
    `{fields, resolvable}` objects; this example uses the string form (single
    keys). Composite/multiple `@key`s were not present in the source.
 

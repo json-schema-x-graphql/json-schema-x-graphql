@@ -79,16 +79,26 @@ The JSON Schemas follow the mappings in
 | `@requires(fields: "…")`   | `"x-graphql-federation-requires": "…"`  |
 | `@provides(fields: "…")`   | `"x-graphql-federation-provides": "…"`  |
 
-Two converter specifics worth knowing:
+Three converter specifics worth knowing ([#495](https://github.com/json-schema-x-graphql/json-schema-x-graphql/issues/495) workarounds):
 
-- Pass `excludeTypes: []` — the converter's default _excludes_
-  `Query`/`Mutation`/`Subscription`, which would silently drop the root types.
+- Pass `excludeTypes: []`, `includeOperationalTypes: true` and
+  `excludeTypeSuffixes: []` — the converter's defaults _silently_ drop
+  `Query`/`Mutation`/`Subscription` (and `PageInfo`, plus `*Connection`/`*Edge`
+  suffix types) with empty diagnostics. Measured on this example: the defaults
+  keep only 6/10 types and 21/25 fields, and composition then fails outright
+  ("No queries found in any subgraph"). The verifier asserts the four rescued
+  operation types survive (`checkSurvival`), so the workarounds are proven,
+  not just asserted in prose.
 - The original gqlgen-style `type Query @extends` is not exactly expressible:
   `x-graphql-federation-extends` drives both the `extend` keyword and the
   `@extends` directive, so the output is `extend type Query @extends`
   (extension-ness and directive preserved; composition-identical). Directive
   order also differs (`@key` before `@extends`) — insignificant in GraphQL, so
   the verifier compares parsed semantics, not bytes.
+- The schemas use the object-form `x-graphql-arguments` exclusively: the
+  meta-schema's array-form `x-graphql-field-arguments` is documented but
+  unread by the Node converter (#495), and `x-graphql-schema-config` is inert
+  (the federation version is passed as a converter option instead).
 
 ## Reproduce
 
@@ -104,29 +114,54 @@ order: conversion succeeds → regenerated and original SDL parse → each
 subgraph validates with `@apollo/subgraph` `buildSubgraphSchema` → the four
 subgraphs compose with `@theguild/federation-composition` → semantic fidelity
 per subgraph (every original type/field/`@key` entity present with the same
-kinds, types, argument defaults and directive semantics) → supergraph-level
-checks (entity keys `User@{accounts,reviews}#id`,
-`Product@{inventory,products,reviews}#upc`, `Review@reviews#id`, root fields,
-`@requires`/`@provides` surviving composition) → `generated/` artifacts still
-match a fresh regeneration. Exit 0 on pass, 1 on fail with diff-style output.
+kinds, types, argument defaults and directive semantics) → #495 survival
+assertions (the operation types the converter defaults would drop are present
+with unchanged semantics) → supergraph-level checks (entity keys
+`User@{accounts,reviews}#id`, `Product@{inventory,products,reviews}#upc`,
+`Review@reviews#id`, root fields, `@requires`/`@provides` surviving
+composition) → `generated/` artifacts still match a fresh regeneration. Every
+run then prints a fidelity metrics table (type/field coverage, argument
+defaults, `@key`/directive preservation). Exit 0 on pass, 1 on fail with
+diff-style output.
 
 ## Round-trip results
 
-Last run (2026-12-31): **PASS** — 4 subgraphs, 10 types, 25 fields, 6 entity
-keys verified; zero warnings (the regenerated output adds nothing beyond the
-original); composed supergraph is 3,052 bytes with all four graphs and intact
-`@join__type`/`@join__field` metadata. The verifier is negative-tested: removing
+Last run (2026-12-31): **PASS** — 4 subgraphs round-tripped with **100.0%
+coverage on every fidelity metric**: 10/10 types, 7/7 extension declarations,
+25/25 fields, 4/4 field arguments, 1/1 argument default, 6/6 `@key` entities
+and 6/6 `@external` + 1/1 `@requires`/`@provides` instances (the source has
+no enums or descriptions). Zero warnings — the regenerated output adds
+nothing beyond the original. The composed supergraph is 3,052 bytes with all
+four graphs and intact `@join__type`/`@join__field` metadata.
+
+Before/after the #495 workarounds (same schemas; converter defaults vs. the
+explicit options the verifier passes): types 6/10 → 10/10, extension
+declarations 3/7 → 7/7, fields 21/25 → 25/25, field arguments 0/4 → 4/4, and
+composition fails → succeeds. The verifier is negative-tested twice: removing
 a `@key` from a schema fails the run (caught by both the fidelity check and by
-composition itself).
+composition itself), and reverting the converter options fails with 13 errors
+including per-type survival assertions.
 
 ## Known gaps
 
-- Federation _subscriptions_ (`Subscription.updatedPrice`) round-trip and
-  compose as SDL, but running the demo end-to-end needs the original Go/gqlgen
-  services and a WunderGraph/Cosmo router — out of scope here.
+Tracked in [#495](https://github.com/json-schema-x-graphql/json-schema-x-graphql/issues/495).
+The silent default drops of operation types and of `*Connection`/`*Edge`
+suffix types are **worked around** here via explicit converter options (see
+above). Remaining, needing converter / meta-schema changes:
+
+- The original gqlgen-style `type X @extends` is coupled to v1 `@extends`
+  semantics — the output is `extend type X @extends` (extension-ness and
+  directive preserved; composition-identical).
 - No `extend schema @link(…)` federation-v2 link statements are emitted (plain
   directive-style SDL, like the repo's other generated federation artifacts);
   composition tooling detects federation by directives.
+- Array-form `x-graphql-field-arguments` is documented in the meta-schema but
+  unread by the Node converter — this example uses the object-form
+  `x-graphql-arguments` exclusively; `x-graphql-schema-config` is likewise
+  inert.
+- Federation _subscriptions_ (`Subscription.updatedPrice`) round-trip and
+  compose as SDL, but running the demo end-to-end needs the original Go/gqlgen
+  services and a WunderGraph/Cosmo router — out of scope here.
 - The WunderGraph Platform-era framework source is no longer public
   (`wundergraph/wundergraph` 404s); the demo repo's SDL is the most faithful
   available artifact.
