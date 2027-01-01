@@ -438,7 +438,7 @@
       "type": "object",
       "x-graphql-type-name": "Query",
       "x-graphql-type-kind": "OBJECT",
-      "description": "Subgraph entry point for the repository domain.",
+      "description": "The query root of GitHub's GraphQL interface.",
       "properties": {
         "repository": {
           "type": "object",

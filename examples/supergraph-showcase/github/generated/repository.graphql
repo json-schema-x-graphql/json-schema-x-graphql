@@ -102,7 +102,7 @@ extend type Label @key(fields: "id") @extends {
   id: ID! @external
 }
 
-"Subgraph entry point for the repository domain."
+"The query root of GitHub's GraphQL interface."
 type Query {
   repository(name: String!, owner: String!): Repository
 }

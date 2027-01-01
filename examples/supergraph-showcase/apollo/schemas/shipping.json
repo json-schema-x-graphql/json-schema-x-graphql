@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Shipping Service Schema",
-  "description": "Shipping subgraph of the Apollo federation supergraph showcase. Adds the computed Product.shippingEstimate field (@requires over Product.size/Product.weight, which the Products subgraph resolves). Federation mappings follow docs/plans/FEDERATION_EXAMPLES_PLAN.md: @external -> x-graphql-federation-external, @requires -> x-graphql-federation-requires. Converted with options { federationVersion: \"V2\", includeFederationDirectives: true, includeOperationalTypes: true } (see README.md).",
+  "description": "Shipping subgraph of the Apollo federation supergraph showcase. Adds the computed Product.shippingEstimate field (@requires over Product.size/Product.weight, which the Products subgraph resolves). Federation mappings follow docs/plans/FEDERATION_EXAMPLES_PLAN.md: @external -> x-graphql-federation-external, @requires -> x-graphql-federation-requires. Converted with explicit options { federationVersion: \"V2\", includeFederationDirectives: true, includeOperationalTypes: true, excludeTypes: [], excludeTypeSuffixes: [] } — the last two disable the converter's silent default type drops (#495); see README.md.",
   "type": "object",
   "definitions": {
     "Product": {

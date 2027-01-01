@@ -5,7 +5,8 @@
  *
  * Run from the worktree root:
  *
- *   node examples/supergraph-showcase/apollo/verify.mjs
+ *   node examples/supergraph-showcase/apollo/verify.mjs         # verify only (read-only)
+ *   node examples/supergraph-showcase/apollo/verify.mjs --write # verify + refresh generated/
  *
  * Pipeline (all in-memory except the artifact freshness comparisons):
  *
@@ -13,6 +14,11 @@
  *     the workspace package `@json-schema-x-graphql/core`, i.e.
  *     `converters/node/dist/converter.js`, imported by relative path because
  *     the workspace root's node_modules does not link workspace packages).
+ *     Converter options are passed EXPLICITLY (see CONVERTER_OPTIONS) so the
+ *     converter's silent default type drops (tracked in #495) cannot lose
+ *     data: `includeOperationalTypes: true` rescues the root `Query`, and
+ *     `excludeTypes: []` / `excludeTypeSuffixes: []` clear the default
+ *     exclusion lists entirely.
  *  2. `graphql`-parse every regenerated SDL — it must not throw.
  *  3. Semantic fidelity, original (`original/*.graphql`) vs regenerated:
  *     every original type present with the same kind, every original field
@@ -22,13 +28,20 @@
  *     differ; type/field/directive sets are compared semantically.
  *  4. Artifact freshness: the regenerated SDL must byte-match
  *     `generated/*.graphql`, and the freshly composed supergraph must
- *     byte-match `generated/supergraph.graphql`.
+ *     byte-match `generated/supergraph.graphql`. With `--write` the artifacts
+ *     are refreshed from the fresh output instead — writes go to `generated/`
+ *     only, and only when every check so far has passed.
  *  5. Composition: compose the regenerated subgraphs with
  *     `@theguild/federation-composition` — the same tooling this repo's
  *     `scripts/validate-federation-composition.js` and
  *     `scripts/validate-composition-drift.js` use — and spot-check that the
  *     supergraph carries the federation semantics (non-resolvable Product
  *     stub in `reviews`, `@requires` on `shippingEstimate`).
+ *  6. Fidelity metrics (summary): type coverage %, field coverage %, and
+ *     enum / description / @key preservation counts, original vs regenerated,
+ *     per subgraph and total. Plus explicit "rescue" assertions: types the
+ *     converter defaults would silently drop (#495) must survive the round
+ *     trip (e.g. `Query` in products).
  *
  * Composition note: the converter deliberately does NOT inject Federation
  * directive definitions into its output (Node/Rust parity). `@theguild`
@@ -41,7 +54,7 @@
  * Exit code: 0 on pass, 1 on failure (with a diff-style report).
  */
 
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse, Kind } from "graphql";
@@ -55,15 +68,45 @@ const GENERATED_DIR = path.join(HERE, "generated");
 
 const SUBGRAPHS = ["products", "inventory", "shipping", "reviews"];
 
-// Mirrors examples/mesh-gateway/lib/artifacts.js DEFAULT_CONVERTER_OPTIONS
-// for the keys that matter here: federation output on, and operational types
-// (Query) included — the converter excludes Query/Mutation/Subscription by
-// default (includeOperationalTypes ?? false).
+// `--write` refreshes generated/*.graphql + generated/supergraph.graphql from
+// the fresh converter output / composition. Without it the run is read-only
+// (hermetic): artifacts are only compared, never written.
+const WRITE = process.argv.includes("--write");
+
+// Converter options are passed EXPLICITLY (never rely on converter defaults)
+// so the silent default drops tracked in #495 cannot lose data:
+//   - includeOperationalTypes: true — the converter excludes root operation
+//     types (Query/Mutation/Subscription) by default; products has a Query.
+//   - excludeTypes: [] — clears the default [Query, Mutation, Subscription,
+//     PageInfo] exclusion list (a PageInfo type would otherwise drop silently
+//     even with includeOperationalTypes, which only rescues the three
+//     operation types).
+//   - excludeTypeSuffixes: [] — clears the default suffix exclusion list
+//     (Filter, Sort, SortInput, FilterInput, Connection, Edge, Payload, Args),
+//     which applies regardless of includeOperationalTypes.
+// No *Connection/*Edge types exist in this example's originals today; the
+// empty lists make full preservation a property of the explicit options, not
+// of luck. See README.md §5 ("worked around") for the per-option rationale.
 const CONVERTER_OPTIONS = {
   federationVersion: "V2",
   includeFederationDirectives: true,
   includeOperationalTypes: true,
+  excludeTypes: [],
+  excludeTypeSuffixes: [],
 };
+
+// Types the converter's DEFAULTS would silently drop (#495) that this
+// example's explicit CONVERTER_OPTIONS rescue. Each must survive the round
+// trip — asserted explicitly below, independent of the general semantic
+// comparison.
+const DEFAULT_DROP_RESCUES = [
+  {
+    subgraph: "products",
+    typeName: "Query",
+    droppedBy:
+      "default excludeTypes [Query, Mutation, Subscription, PageInfo] + includeOperationalTypes=false",
+  },
+];
 
 const FEDERATION_LINK =
   'extend schema @link(url: "https://specs.apollo.dev/federation/v2.3", ' +
@@ -159,11 +202,13 @@ function typeNodeToString(node) {
  * Extract a semantic snapshot of an SDL document:
  *   Map<typeName, {
  *     kind: string,
- *     directives: string[],                    // normalized, sorted
+ *     description: string | null,                // type-level docstring
+ *     directives: string[],                      // normalized, sorted
  *     fields: Map<fieldName, {
  *       type: string,
- *       args: Map<argName, string>,            // normalized arg type strings
- *       directives: string[],                  // normalized, sorted
+ *       description: string | null,              // field-level docstring
+ *       args: Map<argName, string>,              // normalized arg type strings
+ *       directives: string[],                    // normalized, sorted
  *     }>,
  *   }>
  * `extend type X` blocks are merged into X (none exist in this example, but
@@ -182,7 +227,12 @@ function extractTypes(sdl, scope) {
 
   const ensureType = (name) => {
     if (!types.has(name)) {
-      types.set(name, { kind: null, directives: [], fields: new Map() });
+      types.set(name, {
+        kind: null,
+        description: null,
+        directives: [],
+        fields: new Map(),
+      });
     }
     return types.get(name);
   };
@@ -219,6 +269,10 @@ function extractTypes(sdl, scope) {
     if (entry.kind === null) {
       entry.kind = definition.kind.replace(/_TYPE_DEFINITION$/, "");
     }
+    const description = definition.description?.value ?? null;
+    if (description !== null) {
+      entry.description = description;
+    }
     applyDirectives(entry, definition.directives);
 
     if (definition.kind === Kind.OBJECT_TYPE_DEFINITION ||
@@ -231,6 +285,7 @@ function extractTypes(sdl, scope) {
       for (const value of definition.values ?? []) {
         const fieldEntry = {
           type: "ENUM_VALUE",
+          description: value.description?.value ?? null,
           args: new Map(),
           directives: [],
         };
@@ -242,6 +297,7 @@ function extractTypes(sdl, scope) {
         "__unionMembers",
         {
           type: definition.types.map(typeNodeToString).sort().join(" | "),
+          description: null,
           args: new Map(),
           directives: [],
         },
@@ -252,6 +308,7 @@ function extractTypes(sdl, scope) {
   function addField(typeEntry, field) {
     const fieldEntry = {
       type: typeNodeToString(field.type),
+      description: field.description?.value ?? null,
       args: new Map(),
       directives: [],
     };
@@ -368,6 +425,112 @@ function compareTypeSets(scope, originalTypes, regenTypes) {
 }
 
 // ---------------------------------------------------------------------------
+// Fidelity metrics (original vs regenerated; preserved/total counts)
+// ---------------------------------------------------------------------------
+
+/**
+ * Fidelity metrics for one subgraph. Every count is "preserved / present in
+ * original":
+ *   types        original types with a regenerated counterpart
+ *   fields       original fields (non-enum) present in their regenerated type
+ *   enums        original enum values preserved in the regenerated enum
+ *   descriptions original type-/field-level docstrings preserved verbatim
+ *   keys         original @key specs preserved on the same type
+ * Presence is what is counted here; the hard semantic equality (type/args/
+ * directives/kind) is enforced separately by compareTypeSets.
+ */
+function fidelityMetrics(originalTypes, regenTypes) {
+  const m = {
+    types: { total: 0, preserved: 0 },
+    fields: { total: 0, preserved: 0 },
+    enums: { total: 0, preserved: 0 },
+    descriptions: { total: 0, preserved: 0 },
+    keys: { total: 0, preserved: 0 },
+  };
+
+  for (const [typeName, orig] of originalTypes) {
+    const regen = regenTypes.get(typeName);
+
+    m.types.total += 1;
+    if (regen) m.types.preserved += 1;
+
+    if (orig.description !== null) {
+      m.descriptions.total += 1;
+      if (regen && regen.description === orig.description) {
+        m.descriptions.preserved += 1;
+      }
+    }
+
+    const origKeys = keySpecs(orig);
+    m.keys.total += origKeys.length;
+    if (regen) {
+      const regenKeys = keySpecs(regen);
+      for (const k of origKeys) {
+        if (regenKeys.includes(k)) m.keys.preserved += 1;
+      }
+    }
+
+    for (const [fieldName, origField] of orig.fields) {
+      const isEnumValue = origField.type === "ENUM_VALUE";
+      if (!isEnumValue) {
+        m.fields.total += 1;
+      } else {
+        m.enums.total += 1;
+      }
+
+      const regenField = regen?.fields.get(fieldName);
+      if (!isEnumValue && regenField) m.fields.preserved += 1;
+      if (isEnumValue && regen && regen.kind === "ENUM" && regenField) {
+        m.enums.preserved += 1;
+      }
+
+      if (origField.description !== null) {
+        m.descriptions.total += 1;
+        if (regenField && regenField.description === origField.description) {
+          m.descriptions.preserved += 1;
+        }
+      }
+    }
+  }
+
+  return m;
+}
+
+function aggregateMetrics(entries) {
+  const agg = {
+    types: { total: 0, preserved: 0 },
+    fields: { total: 0, preserved: 0 },
+    enums: { total: 0, preserved: 0 },
+    descriptions: { total: 0, preserved: 0 },
+    keys: { total: 0, preserved: 0 },
+  };
+  for (const { metrics } of entries) {
+    for (const k of Object.keys(agg)) {
+      agg[k].total += metrics[k].total;
+      agg[k].preserved += metrics[k].preserved;
+    }
+  }
+  return agg;
+}
+
+function pct(preserved, total) {
+  return total === 0
+    ? "100.0%"
+    : `${((preserved / total) * 100).toFixed(1)}%`;
+}
+
+function formatMetricsRow(label, m) {
+  const cells = [
+    `types ${m.types.preserved}/${m.types.total} (${pct(m.types.preserved, m.types.total)})`.padEnd(24),
+    `fields ${m.fields.preserved}/${m.fields.total} (${pct(m.fields.preserved, m.fields.total)})`.padEnd(26),
+    `enums ${m.enums.preserved}/${m.enums.total}`.padEnd(12),
+    `descriptions ${m.descriptions.preserved}/${m.descriptions.total}`.padEnd(20),
+    `@key ${m.keys.preserved}/${m.keys.total}`,
+  ];
+  return `  ${label.padEnd(10)}${cells.join(" ")}`;
+}
+
+// ---------------------------------------------------------------------------
 // Artifact freshness helpers
 // ---------------------------------------------------------------------------
 
@@ -388,9 +551,19 @@ function firstDiffLine(a, b) {
 // ---------------------------------------------------------------------------
 
 async function main() {
+  const unknownArg = process.argv
+    .slice(2)
+    .find((a) => a !== "--write");
+  if (unknownArg) {
+    console.error(
+      `unknown argument '${unknownArg}'\nusage: node examples/supergraph-showcase/apollo/verify.mjs [--write]`,
+    );
+    process.exit(1);
+  }
+
   const converter = new Converter();
   const regenerated = new Map(); // subgraph -> SDL string
-  const stats = { types: 0, fields: 0, keys: 0 };
+  const metricRows = []; // { name, metrics }
 
   for (const name of SUBGRAPHS) {
     const scope = name;
@@ -438,13 +611,35 @@ async function main() {
 
     // -- 3. semantic fidelity ------------------------------------------------
     compareTypeSets(scope, originalTypes, regenTypes);
-    for (const entry of originalTypes.values()) {
-      stats.types += 1;
-      stats.fields += entry.fields.size;
-      stats.keys += keySpecs(entry).length;
+    metricRows.push({
+      name,
+      metrics: fidelityMetrics(originalTypes, regenTypes),
+    });
+
+    // -- 3b. rescue assertions (#495): types the defaults would drop --------
+    for (const rescue of DEFAULT_DROP_RESCUES) {
+      if (rescue.subgraph !== name) continue;
+      if (regenTypes.has(rescue.typeName)) {
+        info(
+          `RESCUE ${name}.${rescue.typeName} survives the round trip ` +
+            `(default-drop workaround: includeOperationalTypes: true + ` +
+            `excludeTypes: [] / excludeTypeSuffixes: [] — #495)`,
+        );
+      } else {
+        fail(
+          scope,
+          `rescue assertion failed: '${rescue.typeName}' ` +
+            `(would be dropped by ${rescue.droppedBy}) is MISSING from ` +
+            `regenerated output`,
+        );
+      }
     }
 
-    // -- 4. artifact freshness ------------------------------------------------
+    // -- 4. artifact freshness (or queue refresh under --write) --------------
+    if (WRITE) {
+      // Refresh deferred until every check has passed (see end of main).
+      continue;
+    }
     try {
       const artifact = readFileSync(artifactPath, "utf8");
       if (artifact !== regenSdl) {
@@ -482,20 +677,22 @@ async function main() {
     } else {
       composedSdl = composed.supergraphSdl;
 
-      // Supergraph artifact freshness.
-      try {
-        const artifact = readFileSync(
-          path.join(GENERATED_DIR, "supergraph.graphql"),
-          "utf8",
-        );
-        if (artifact !== composedSdl) {
-          fail(
-            "composition",
-            `generated/supergraph.graphql is STALE — does not match fresh composition. ${firstDiffLine(artifact, composedSdl)}`,
+      // Supergraph artifact freshness (skipped under --write; refreshed below).
+      if (!WRITE) {
+        try {
+          const artifact = readFileSync(
+            path.join(GENERATED_DIR, "supergraph.graphql"),
+            "utf8",
           );
+          if (artifact !== composedSdl) {
+            fail(
+              "composition",
+              `generated/supergraph.graphql is STALE — does not match fresh composition. ${firstDiffLine(artifact, composedSdl)}`,
+            );
+          }
+        } catch (error) {
+          fail("composition", `cannot read generated/supergraph.graphql: ${error.message}`);
         }
-      } catch (error) {
-        fail("composition", `cannot read generated/supergraph.graphql: ${error.message}`);
       }
 
       // Supergraph semantic spot-checks (federation semantics survived).
@@ -533,9 +730,49 @@ async function main() {
     fail("composition", "skipped — one or more subgraphs failed conversion");
   }
 
+  // -- 4b. --write: refresh generated/ only if everything passed --------------
+  if (WRITE) {
+    if (failures.length > 0) {
+      info(
+        `--write skipped: ${failures.length} failure(s) above; generated/ left untouched`,
+      );
+    } else {
+      const writeArtifact = (relPath, content) => {
+        const abs = path.join(GENERATED_DIR, relPath);
+        try {
+          writeFileSync(abs, content);
+          const back = readFileSync(abs, "utf8");
+          if (back !== content) {
+            fail("write", `wrote generated/${relPath} but re-read differs`);
+          } else {
+            info(`wrote generated/${relPath} (${content.length} bytes)`);
+          }
+        } catch (error) {
+          fail("write", `cannot write generated/${relPath}: ${error.message}`);
+        }
+      };
+      for (const [name, sdl] of regenerated) {
+        writeArtifact(`${name}.graphql`, sdl);
+      }
+      if (composedSdl !== null) {
+        writeArtifact("supergraph.graphql", composedSdl);
+      }
+    }
+  }
+
   // -- report ------------------------------------------------------------------
   for (const line of infos) {
     console.log(line);
+  }
+
+  if (metricRows.length > 0) {
+    console.log(
+      "FIDELITY SUMMARY (original vs regenerated; preserved/total):",
+    );
+    for (const row of metricRows) {
+      console.log(formatMetricsRow(row.name, row.metrics));
+    }
+    console.log(formatMetricsRow("TOTAL", aggregateMetrics(metricRows)));
   }
 
   if (failures.length > 0) {
@@ -544,22 +781,26 @@ async function main() {
       console.error(line);
     }
     console.error(
-      "\nHint: regenerate artifacts with the same pipeline described in README.md.",
+      "\nHint: regenerate artifacts with `node examples/supergraph-showcase/apollo/verify.mjs --write` (or the pipeline in README.md §3).",
     );
     process.exit(1);
   }
 
+  const agg = aggregateMetrics(metricRows);
   console.log(
-    `PASS  ${SUBGRAPHS.length} subgraphs: ${stats.types} types, ${stats.fields} fields, ${stats.keys} @key spec(s) verified semantically (original vs regenerated).`,
+    `PASS  ${SUBGRAPHS.length} subgraphs: ${agg.types.total} types, ${agg.fields.total} fields, ${agg.keys.total} @key spec(s) verified semantically (original vs regenerated).`,
   );
+  const artifactClause = WRITE
+    ? "artifacts refreshed via --write and byte-verified"
+    : "artifacts byte-fresh";
   console.log(
-    "PASS  regenerated SDL parses; artifacts byte-fresh; supergraph composed with @theguild/federation-composition (join/v0.3) + semantic spot-checks.",
+    `PASS  regenerated SDL parses; ${artifactClause}; supergraph composed with @theguild/federation-composition (join/v0.3) + semantic spot-checks.`,
   );
   console.log("RESULT: OK");
   process.exit(0);
 }
 
 main().catch((error) => {
-  console.error("verify.mjs crashed:", error);
+  console.error(`verify.mjs crashed: ${error?.stack ?? error}`);
   process.exit(1);
 });

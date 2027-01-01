@@ -18,7 +18,10 @@
  *        (same composition tooling scripts/validate-composition-drift.js uses and
  *        that produced output/federation/supergraph/*)
  *     5. semantic fidelity assertions vs original/<service>.graphql
- *        (genuine WunderGraph demo SDL — provenance in original/*.graphql headers)
+ *        (genuine WunderGraph demo SDL — provenance in original/*.graphql headers),
+ *        plus #495 survival assertions (the operation types the converter's
+ *        default options silently drop) and printed fidelity metrics
+ *        (type/field coverage, argument defaults, @key/directive preservation)
  *     6. supergraph-level assertions (entity keys, root fields, @requires/@provides)
  *        and, unless --write, a freshness check that generated/ matches the
  *        in-memory regeneration.
@@ -58,8 +61,22 @@ const SUBGRAPHS = ["accounts", "inventory", "products", "reviews"];
 /**
  * Converter options mirroring examples/mesh-gateway/lib/artifacts.js
  * DEFAULT_CONVERTER_OPTIONS, minus the REST-binding specific keys.
- * `excludeTypes: []` is required: the converter's default excludes
- * Query/Mutation/Subscription, which this example must emit.
+ *
+ * The three exclusion-related keys are explicit #495 workarounds. The
+ * converter's defaults SILENTLY drop types — verified empirically 2026-12-31:
+ * converting these schemas with bare `{}` options loses accounts.Query and
+ * products.{Query,Mutation,Subscription} (overall 6/10 types, 21/25 fields;
+ * products SDL shrinks 329 → 93 bytes) with an empty diagnostics array.
+ * This example sets all three guards so nothing can be dropped by default:
+ *
+ *   - excludeTypes: []              default: ["Query","Mutation","Subscription","PageInfo"]
+ *   - includeOperationalTypes: true also protects root types should an exclusion
+ *                                   list ever be re-introduced (belt and braces)
+ *   - excludeTypeSuffixes: []       default: ["Filter","Sort","SortInput","FilterInput",
+ *                                   "Connection","Edge","Payload","Args"] — would
+ *                                   silently drop *Connection/*Edge pagination types
+ *
+ * checkSurvival() below asserts the rescued types actually round-trip.
  */
 const CONVERTER_OPTIONS = {
   includeDescriptions: true,
@@ -70,6 +87,21 @@ const CONVERTER_OPTIONS = {
   namingConvention: "GRAPHQL_IDIOMATIC",
   outputFormat: "SDL",
   excludeTypes: [],
+  includeOperationalTypes: true,
+  excludeTypeSuffixes: [],
+};
+
+/**
+ * #495: the operation types the converter's DEFAULT options silently drop
+ * (excludeTypes default + includeOperationalTypes: false). These are exactly
+ * the operation types the WunderGraph originals define; inventory/reviews
+ * define none. verify.mjs asserts each of them survives the round trip.
+ */
+const DEFAULT_DROPPED_TYPES = {
+  accounts: ["Query"],
+  inventory: [],
+  products: ["Query", "Mutation", "Subscription"],
+  reviews: [],
 };
 
 const ROOT_TYPES = new Set(["Query", "Mutation", "Subscription"]);
@@ -129,7 +161,13 @@ function extractModel(document) {
 
   const touchType = (name) => {
     if (!types.has(name)) {
-      types.set(name, { kind: null, isExtension: false, fields: new Map(), typeDirectives: new Set() });
+      types.set(name, {
+        kind: null,
+        isExtension: false,
+        description: null,
+        fields: new Map(),
+        typeDirectives: new Set(),
+      });
     }
     return types.get(name);
   };
@@ -141,6 +179,7 @@ function extractModel(document) {
       const name = def.name.value;
       const entry = touchType(name);
       entry.kind = kindOf(kind);
+      if (def.description) entry.description = def.description.value;
       const hasExtendsDirective = (def.directives ?? []).some(
         (d) => d.name.value === "extends",
       );
@@ -161,6 +200,7 @@ function extractModel(document) {
       for (const field of def.fields ?? []) {
         entry.fields.set(field.name.value, {
           type: print(field.type),
+          description: field.description ? field.description.value : null,
           args: (field.arguments ?? []).map((a) => ({
             name: a.name.value,
             type: print(a.type),
@@ -176,6 +216,7 @@ function extractModel(document) {
       const entry = touchType(def.name.value);
       entry.kind = "ENUM";
       entry.isExtension = entry.isExtension || isExtensionLike(kind);
+      if (def.description) entry.description = def.description.value;
       entry.enumValues = new Set((def.values ?? []).map((v) => v.name.value));
       continue;
     }
@@ -311,6 +352,143 @@ function diffModels(label, from, to, { strict }) {
   }
 
   return { fails, warns, counts };
+}
+
+// ─── fidelity metrics & #495 survival ─────────────────────────────────────────
+
+function emptyMetrics() {
+  return {
+    types: { orig: 0, preserved: 0 },
+    extensions: { orig: 0, preserved: 0 },
+    fields: { orig: 0, preserved: 0 },
+    args: { orig: 0, preserved: 0 },
+    defaults: { orig: 0, preserved: 0 },
+    keys: { orig: 0, preserved: 0 },
+    enumValues: { orig: 0, preserved: 0 },
+    descriptions: { orig: 0, preserved: 0 },
+    directives: new Map(), // directive name -> { orig, preserved } instance counts
+  };
+}
+
+/** Count one directive instance by signature; `preserved` = found in target. */
+function bumpDirective(metrics, sig, preserved) {
+  const name = sig.slice(0, sig.indexOf("("));
+  const rec = metrics.directives.get(name) ?? { orig: 0, preserved: 0 };
+  rec.orig += 1;
+  if (preserved) rec.preserved += 1;
+  metrics.directives.set(name, rec);
+}
+
+/**
+ * Coverage metrics of `orig` surviving into `regen` (both from extractModel):
+ * types (kind + extension-ness), fields (type), args (name/type/default),
+ * @key sets, per-directive-instance signatures, enum values, descriptions.
+ */
+function computeMetrics(orig, regen) {
+  const m = emptyMetrics();
+  // Denominators stay stable even when a type or field is missing entirely,
+  // so the coverage % stays honest in failure runs (a dropped type drops the
+  // preserved counts of its fields/directives, not the counts themselves).
+  for (const [name, o] of orig.types) {
+    m.types.orig += 1;
+    if (o.isExtension) m.extensions.orig += 1;
+    const t = regen.types.get(name);
+    if (t && t.kind === o.kind && t.isExtension === o.isExtension) {
+      m.types.preserved += 1;
+      if (o.isExtension) m.extensions.preserved += 1;
+    }
+    if (o.description != null) {
+      m.descriptions.orig += 1;
+      if (t?.description === o.description) m.descriptions.preserved += 1;
+    }
+    for (const sig of o.typeDirectives) bumpDirective(m, sig, t ? t.typeDirectives.has(sig) : false);
+    if (o.enumValues) {
+      for (const v of o.enumValues) {
+        m.enumValues.orig += 1;
+        if (t?.enumValues?.has(v)) m.enumValues.preserved += 1;
+      }
+    }
+    for (const [fieldName, of] of o.fields) {
+      m.fields.orig += 1;
+      const tf = t?.fields.get(fieldName);
+      if (tf && tf.type === of.type) m.fields.preserved += 1;
+      if (of.description != null) {
+        m.descriptions.orig += 1;
+        if (tf?.description === of.description) m.descriptions.preserved += 1;
+      }
+      for (const oa of of.args) {
+        m.args.orig += 1;
+        const ta = tf?.args.find((a) => a.name === oa.name);
+        if (ta && ta.type === oa.type && (ta.defaultValue ?? null) === (oa.defaultValue ?? null)) {
+          m.args.preserved += 1;
+        }
+        if (oa.defaultValue != null) {
+          m.defaults.orig += 1;
+          if (ta && (ta.defaultValue ?? null) === oa.defaultValue) m.defaults.preserved += 1;
+        }
+      }
+      for (const sig of of.directiveSigs) bumpDirective(m, sig, tf ? tf.directiveSigs.has(sig) : false);
+    }
+  }
+  for (const [name, keys] of orig.entityKeys) {
+    const targetKeys = regen.entityKeys.get(name) ?? new Set();
+    for (const k of keys) {
+      m.keys.orig += 1;
+      if (targetKeys.has(k)) m.keys.preserved += 1;
+    }
+  }
+  return m;
+}
+
+function mergeMetrics(a, b) {
+  if (!a) return b;
+  const out = emptyMetrics();
+  for (const key of ["types", "extensions", "fields", "args", "defaults", "keys", "enumValues", "descriptions"]) {
+    out[key].orig = a[key].orig + b[key].orig;
+    out[key].preserved = a[key].preserved + b[key].preserved;
+  }
+  for (const name of new Set([...a.directives.keys(), ...b.directives.keys()])) {
+    const x = a.directives.get(name) ?? { orig: 0, preserved: 0 };
+    const y = b.directives.get(name) ?? { orig: 0, preserved: 0 };
+    out.directives.set(name, { orig: x.orig + y.orig, preserved: x.preserved + y.preserved });
+  }
+  return out;
+}
+
+/**
+ * #495 survival assertions — deliberately independent of diffModels (a second
+ * code path proving the excludeTypes / includeOperationalTypes /
+ * excludeTypeSuffixes workarounds hold):
+ *   1. every original type survives the round trip at all;
+ *   2. every operation type the converter's DEFAULT options silently drop
+ *      (DEFAULT_DROPPED_TYPES) is present with unchanged kind + extension-ness.
+ */
+function checkSurvival(service, orig, regen) {
+  const fails = [];
+  const notes = [];
+  for (const name of orig.types.keys()) {
+    if (!regen.types.has(name)) {
+      fails.push(`${service}: type '${name}' dropped in round trip (#495 workaround failed)`);
+    }
+  }
+  for (const name of DEFAULT_DROPPED_TYPES[service] ?? []) {
+    const o = orig.types.get(name);
+    if (!o) {
+      fails.push(`${service}: verifier bookkeeping — '${name}' listed as default-dropped but absent from original`);
+      continue;
+    }
+    const t = regen.types.get(name);
+    if (!t) {
+      fails.push(`${service}: operation type '${name}' silently dropped by converter defaults (#495)`);
+    } else if (t.kind !== o.kind || t.isExtension !== o.isExtension) {
+      fails.push(
+        `${service}: operation type '${name}' survived but semantics drifted (kind ${o.kind}→${t.kind}, extension ${o.isExtension}→${t.isExtension})`,
+      );
+    } else {
+      notes.push(`${service}.${name}${t.isExtension ? " (extend)" : ""}`);
+    }
+  }
+  return { fails, notes };
 }
 
 // ─── supergraph checks ─────────────────────────────────────────────────────────
@@ -478,9 +656,10 @@ async function main() {
     console.log("  (skipped — earlier failures)");
   }
 
-  // [5] semantic fidelity: original ⊆ regenerated
-  console.log("\n[5/6] semantic fidelity: original/*.graphql vs regenerated SDL");
+  // [5] semantic fidelity: original ⊆ regenerated (+ #495 survival + metrics)
+  console.log("\n[5/6] semantic fidelity + #495 survival: original/*.graphql vs regenerated SDL");
   let totals = { types: 0, fields: 0, keys: 0 };
+  let metricsTotals = null;
   for (const service of SUBGRAPHS) {
     const orig = originals.get(service);
     const regen = regenerated.get(service);
@@ -491,9 +670,21 @@ async function main() {
     totals.types += counts.types;
     totals.fields += counts.fields;
     totals.keys += counts.keys;
-    const status = fails.length === 0 ? "✓" : "✗";
+
+    // #495 survival: every original type present; the operation types the
+    // converter defaults would drop present with unchanged semantics.
+    const surv = checkSurvival(service, orig.model, regen.model);
+    failures.push(...surv.fails);
+    for (const f of surv.fails) console.log(`      FAIL ${f}`);
+    for (const n of surv.notes) console.log(`      ✓ survived #495 default-drop: ${n}`);
+
+    // per-subgraph coverage metrics
+    const m = computeMetrics(orig.model, regen.model);
+    metricsTotals = mergeMetrics(metricsTotals, m);
+    const status = fails.length === 0 && surv.fails.length === 0 ? "✓" : "✗";
     console.log(
-      `  ${status} ${service}: ${counts.types} types, ${counts.fields} fields, ${counts.keys} entity keys checked` +
+      `  ${status} ${service}: ${m.types.preserved}/${m.types.orig} types, ` +
+        `${m.fields.preserved}/${m.fields.orig} fields, ${m.keys.preserved}/${m.keys.orig} entity keys` +
         (fails.length ? ` — ${fails.length} FAILURES` : ""),
     );
     for (const f of fails) console.log(`      FAIL ${f}`);
@@ -586,6 +777,31 @@ async function main() {
     }
   }
 
+  // fidelity metrics summary
+  if (metricsTotals) {
+    console.log("\n── round-trip fidelity metrics (original/*.graphql → regenerated SDL) ──\n");
+    const pct = (p, o) => (o === 0 ? "n/a" : `${((100 * p) / o).toFixed(1)}%`);
+    const row = (label, preserved, origCount) =>
+      console.log(
+        `  ${label.padEnd(36)}${String(origCount).padStart(9)}${String(preserved).padStart(11)}  ${pct(preserved, origCount).padStart(7)}`,
+      );
+    console.log(
+      `  ${"metric".padEnd(36)}${"original".padStart(9)}${"preserved".padStart(11)}  ${"coverage".padStart(7)}`,
+    );
+    row("types", metricsTotals.types.preserved, metricsTotals.types.orig);
+    row("  extension declarations", metricsTotals.extensions.preserved, metricsTotals.extensions.orig);
+    row("fields", metricsTotals.fields.preserved, metricsTotals.fields.orig);
+    row("field arguments", metricsTotals.args.preserved, metricsTotals.args.orig);
+    row("argument defaults", metricsTotals.defaults.preserved, metricsTotals.defaults.orig);
+    row("@key entities", metricsTotals.keys.preserved, metricsTotals.keys.orig);
+    for (const name of [...metricsTotals.directives.keys()].sort()) {
+      const d = metricsTotals.directives.get(name);
+      row(`@${name} (instances)`, d.preserved, d.orig);
+    }
+    row("enum values", metricsTotals.enumValues.preserved, metricsTotals.enumValues.orig);
+    row("descriptions", metricsTotals.descriptions.preserved, metricsTotals.descriptions.orig);
+  }
+
   // summary
   console.log("\n" + "=".repeat(72));
   for (const w of warnings) console.log(`WARN  ${w}`);
@@ -594,9 +810,20 @@ async function main() {
     for (const f of failures) console.log(`  ${f}`);
     process.exit(1);
   }
-  console.log(
-    `PASS — ${SUBGRAPHS.length} subgraphs round-tripped: ${totals.types} types, ${totals.fields} fields, ${totals.keys} entity keys verified; supergraph composed and checked.`,
-  );
+  if (metricsTotals) {
+    const pc = (p, o) => (o === 0 ? "n/a" : `${((100 * p) / o).toFixed(1)}%`);
+    console.log(
+      `PASS — ${SUBGRAPHS.length} subgraphs round-tripped: ` +
+        `${metricsTotals.types.preserved}/${metricsTotals.types.orig} types (${pc(metricsTotals.types.preserved, metricsTotals.types.orig)}), ` +
+        `${metricsTotals.fields.preserved}/${metricsTotals.fields.orig} fields (${pc(metricsTotals.fields.preserved, metricsTotals.fields.orig)}), ` +
+        `${metricsTotals.keys.preserved}/${metricsTotals.keys.orig} @keys (${pc(metricsTotals.keys.preserved, metricsTotals.keys.orig)}); ` +
+        `supergraph composed and checked.`,
+    );
+  } else {
+    console.log(
+      `PASS — ${SUBGRAPHS.length} subgraphs round-tripped: ${totals.types} types, ${totals.fields} fields, ${totals.keys} entity keys verified; supergraph composed and checked.`,
+    );
+  }
   process.exit(0);
 }
 
